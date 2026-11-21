@@ -43,7 +43,7 @@ Add to your `pixi.toml`:
 preview = ["pixi-build"]
 
 [dependencies]
-molina = { git = "https://github.com/bpr/molina", tag = "v0.1.0" }
+molina = { git = "https://github.com/bpr/molina", rev = "<full commit SHA>" }
 
 # Compile molina with your project's Mojo: a .mojoc loads only in the
 # compiler that built it, and pixi would otherwise use the newest one.
@@ -51,8 +51,10 @@ molina = { git = "https://github.com/bpr/molina", tag = "v0.1.0" }
 mojo-compiler = ["1.3.0.dev2026110305"]   # the mojo version you use
 ```
 
-Then `from molina import ...` works with no `-I`. Use `rev = "<commit>"`
-or `branch = "main"` in place of `tag` to follow unreleased changes.
+Then `from molina import ...` works with no `-I`. There are no release
+tags yet; once there are, `tag = "v0.1.0"` can replace `rev`
+(`branch = "master"` follows the latest commit, but then `pixi.lock`
+changes whenever molina does).
 
 To work on molina and a project that uses it at once, point the
 dependency at your checkout, `molina = { path = "../molina" }`, and
