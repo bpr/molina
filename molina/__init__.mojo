@@ -8,7 +8,7 @@ Linear Algebra in Mojo (`molina`).
 Linear algebra in pure Mojo: `RealArray` vectors and dense matrices,
 `CSRMatrix`, the `LinearOperator` and `Preconditioner` traits, dense
 factorizations and `eigh`, AMD ordering, simplicial and supernodal sparse
-LDL^T and Cholesky, Krylov solvers (`cg`, `minres`, `lsqr`), shift-invert
+LDL^T and Cholesky, sparse LU with partial pivoting, Krylov solvers (`cg`, `minres`, `lsqr`), shift-invert
 Lanczos (`eigsh`), and smoothed-aggregation multigrid. It imports
 nothing from MojoDEC, which builds on it, nor from NuMojo or MAX.
 
@@ -33,7 +33,8 @@ Modules
 - `dense`: pivoted LU, Cholesky, Householder/QL `eigh`, tridiagonal
   eigenvalues, minimum-norm least squares
   (`CompleteOrthogonalDecomposition`, `lstsq`).
-- `ordering`, `sparse_ldlt`, `supernodal`: the sparse direct solvers.
+- `ordering`, `sparse_ldlt`, `supernodal`, `sparse_lu`: the sparse
+  direct solvers.
 - `linalg`: the iterative solvers, `spsolve`, `eigh_generalized`.
 - `lanczos`: `eigsh`. `amg`: `SmoothedAggregation`.
 - `parallel`: `parallel_ranges`, the loops on molina's own POSIX-threads
@@ -71,6 +72,7 @@ from molina.sparse_ldlt import (
     SparseLDLT,
     cholesky_nonzeros,
 )
+from molina.sparse_lu import SparseLU
 from molina.linalg import (
     DenseCholesky,
     DirectMethod,

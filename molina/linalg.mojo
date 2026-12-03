@@ -56,6 +56,7 @@ from molina.utils import (
 from molina import dense
 from molina.dense import EighResult
 from molina.sparse_ldlt import SparseLDLT
+from molina.sparse_lu import SparseLU
 
 
 struct StopReason(Equatable, ImplicitlyCopyable, Writable):
@@ -124,12 +125,15 @@ struct DirectMethod(Equatable, ImplicitlyCopyable, Writable):
     triangles stored), no pivoting. Saddle points factor because their
     zero-diagonal rows are ordered last; see the guide's Sparse direct
     page."""
+    comptime SPARSE_LU = DirectMethod(2)
+    """`SparseLU` with the AMD ordering of `A + A^T` and threshold partial
+    pivoting: any non-singular matrix, sparsely."""
 
     def __init__(out self, code: UInt8):
         """A method from its code; use the named members instead.
 
         Args:
-            code: 0 or 1.
+            code: 0, 1, or 2.
         """
         self._code = code
 
@@ -152,8 +156,10 @@ struct DirectMethod(Equatable, ImplicitlyCopyable, Writable):
         """
         if self == Self.DENSE_LU:
             writer.write("dense LU")
-        else:
+        elif self == Self.SPARSE_LDLT:
             writer.write("sparse LDL^T")
+        else:
+            writer.write("sparse LU")
 
 
 struct SolveResult[X: Movable & Deinitable = RealArray](Movable):
@@ -1316,13 +1322,14 @@ def spsolve(
     By default factors a dense copy of `A` with partial pivoting, so it
     suits the moderate sizes of the examples (a few thousand unknowns).
     `method=DirectMethod.SPARSE_LDLT` factors a symmetric `A` sparsely
-    instead (`SparseLDLT`), for large systems; the solution then agrees
-    with the dense one to the conditioning, not bit for bit.
+    instead (`SparseLDLT`), and `method=DirectMethod.SPARSE_LU` any
+    `A` (`SparseLU`), for large systems; the solution then agrees with
+    the dense one to the conditioning, not bit for bit.
 
     Args:
         A: An `n x n` non-singular matrix.
         b: The length-`n` right-hand side.
-        method: `DirectMethod.DENSE_LU` or `DirectMethod.SPARSE_LDLT`.
+        method: `DirectMethod.DENSE_LU`, `SPARSE_LDLT`, or `SPARSE_LU`.
 
     Returns:
         The length-`n` solution `x`.
@@ -1330,12 +1337,15 @@ def spsolve(
     Raises:
         If `A` is not square, `b` does not have length `n`, or `A` is
             singular; with `SPARSE_LDLT`, also if `A` is not symmetric or
-            a pivot of its ordering is zero.
+            a pivot of its ordering is zero; with `SPARSE_LU`, also if
+            `A` is structurally singular.
     """
     if A.nrows != A.ncols or b.size != A.nrows:
         raise Error("spsolve: dimension mismatch")
     if method == DirectMethod.SPARSE_LDLT:
         return SparseLDLT(A).solve(b)
+    if method == DirectMethod.SPARSE_LU:
+        return SparseLU(A).solve(b)
     return dense.solve(A.todense(), b)
 
 

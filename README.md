@@ -7,7 +7,7 @@ Linear algebra in pure Mojo:
 - Dense pivoted LU, Cholesky, Householder/QL `eigh`, and minimum-norm
   least squares (`CompleteOrthogonalDecomposition`, `lstsq`).
 - AMD ordering, and simplicial and supernodal sparse LDLᵀ and Cholesky,
-  the supernodal factor parallel.
+  the supernodal factor parallel; sparse LU with partial pivoting.
 - Krylov solvers: `cg`, `minres` and `lsqr`.
 - Shift-invert Lanczos (`eigsh`).
 - Smoothed-aggregation algebraic multigrid.

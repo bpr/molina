@@ -7,7 +7,9 @@ its sparse::linalg::amd and sparse::linalg::cholesky::simplicial modules,
 the symbolic analysis and left-looking structure of
 sparse::linalg::cholesky::supernodal (molina/supernodal.mojo),
 and the leaf and ancestor bookkeeping of the column counts in
-sparse::linalg::qr (column_counts_aat).
+sparse::linalg::qr (column_counts_aat). molina/sparse_lu.mojo ports
+the simplicial numeric factorization of sparse::linalg::lu (faer 0.24.4,
+from crates.io).
 faer's license follows, verbatim.
 
 --------------------------------------------------------------------------

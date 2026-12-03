@@ -72,7 +72,7 @@ level-1 kernels), `parallel`, `index_set` (the `IndexSet` trait:
 `universe_size()` and `in`, which `CSRMatrix` and `DiagonalOperator`'s
 `exclude_subset`/`restrict_to_subset` take; MojoDEC's `Subset` implements
 it), `operator`, `diagonal`, `sparse`, `dense`, `ordering`, `supernodal`,
-`sparse_ldlt`, `linalg`, `lanczos`, and `amg`. `molina/__init__.mojo`
+`sparse_ldlt`, `sparse_lu`, `linalg`, `lanczos`, and `amg`. `molina/__init__.mojo`
 re-exports the public names.
 
 molina knows nothing of its consumers. MojoDEC re-exports these modules
@@ -221,6 +221,27 @@ change them together (and say so in the commit message).
   `column_counts_aat`), nearly linear in nnz(C): 2.2 ms at 30^3 where
   walking every path of L took 13; `test_column_counts_match_dense_elimination`
   checks it against dense symbolic elimination.
+- **Sparse LU** (`molina/sparse_lu.mojo`; a port of faer's simplicial
+  `lu`, notice in `NOTICE`): `SparseLU(A)` is Gilbert-Peierls
+  left-looking LU for non-symmetric `A`, `P A Q = L U`. Per column `j`:
+  the reach of column `Q[j]` of `A` through `L`'s columns by
+  `_depth_first_search` (faer's, its path in the head of `xi` and its
+  output in the tail), the sparse triangular solve in that topological
+  order, then the pivot among rows not yet pivotal. `Q` is
+  `amd_ordering(A)` (the pattern of `A + A^T`), not faer's COLAMD: the
+  systems here are structurally symmetric, and the pivot rule prefers
+  the diagonal (row `Q[j]`) when it is at least `pivot_threshold`
+  (default 0.1) times the column's largest, which keeps AMD's fill
+  (`2 x` the Cholesky factor's on a diagonally dominant operator,
+  checked); `pivot_threshold=1` is faer's rule, always the largest
+  (ties: the first in the reach order). `L`'s row indices are rows of
+  `A` until the end, then remapped to pivot order; `U`'s diagonal is
+  last in each column. Solves take `refinement_steps` (default 1)
+  against a copy of `A`, as `SparseLDLT`'s; `n x m` right-hand sides
+  are solved column by column. Simplicial and serial only: on a 200^2
+  convection-diffusion grid (40k unknowns, i7-10875H) the factor takes
+  260 ms against the supernodal LDL^T's 35 ms of the symmetric part.
+  `spsolve(..., method=DirectMethod.SPARSE_LU)` uses it.
 - **Algebraic multigrid** (`molina/amg.mojo`): `SmoothedAggregation`
   ports amgcl's `plain_aggregates` (`_aggregates`: strong when
   `a_ij^2 > eps^2 a_ii a_jj`, eps halved per level, one serial greedy
