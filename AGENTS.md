@@ -273,6 +273,17 @@ floating-point environment, so subnormals are not flushed.
   `List(unsafe_uninit_length=n)`: a `fill` is a serial memset that also
   takes every page fault on one thread.
 
+- **Dense least squares** (`molina/dense.mojo`):
+  `CompleteOrthogonalDecomposition` is Householder QR with column
+  pivoting (LAPACK `xGEQP3`'s norm downdate, LAPACK Working Note 176)
+  followed, when rank deficient, by an RZ reduction (`xTZRZF`); `solve`
+  gives the minimum-norm least-squares solution. Its default rank
+  threshold, `eps * min(m, n)` times the largest pivot, is Eigen's, so
+  results agree with Eigen-based code (mogeometry's polygon operators
+  compare with geometry-central's, which call
+  `completeOrthogonalDecomposition().solve`). Written from the published
+  algorithms, not from Eigen's (MPL-2.0) source.
+
 ## Coding standards
 
 - Use American spelling everywhere (code, comments, doc strings, docs,

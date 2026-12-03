@@ -33,7 +33,7 @@ from molina.linalg import (
     spsolve,
 )
 from molina import dense
-from molina.dense import EighResult
+from molina.dense import CompleteOrthogonalDecomposition, EighResult, lstsq
 from molina.utils import real_array_from_rows, real_vector_from_list
 
 from fixtures import uniform
@@ -124,6 +124,94 @@ def test_dense_pivoting() raises:
     for i in range(3):
         assert_almost_equal(x.unsafe_get(i), 1.0, atol=1e-15, rtol=0)
     assert_almost_equal(dense.det(A), 2.0, atol=1e-15, rtol=0)
+
+
+def _matvec(A: RealArray, x: RealArray) -> RealArray:
+    var m = A.rows()
+    var n = A.cols()
+    var y = RealArray(values=List[Float64](length=m, fill=0.0))
+    for i in range(m):
+        var s = 0.0
+        for j in range(n):
+            s += A.unsafe_get(i * n + j) * x.unsafe_get(j)
+        y.unsafe_set(i, s)
+    return y^
+
+
+def _normal_residual(A: RealArray, x: RealArray, b: RealArray) -> Float64:
+    """`|A^T (A x - b)|_inf`: zero at a least-squares solution."""
+    var m = A.rows()
+    var n = A.cols()
+    var r = _matvec(A, x)
+    var worst = 0.0
+    for j in range(n):
+        var s = 0.0
+        for i in range(m):
+            s += A.unsafe_get(i * n + j) * (r.unsafe_get(i) - b.unsafe_get(i))
+        worst = max(worst, abs(s))
+    return worst
+
+
+def test_complete_orthogonal_decomposition() raises:
+    """Minimum-norm least squares: full rank overdetermined (the normal
+    equations' solution), underdetermined (`A^T (A A^T)^-1 b`), rank
+    deficient (a least-squares solution orthogonal to the null space),
+    and zero (rank 0, `x = 0`)."""
+    # overdetermined, full rank: x solves A^T A x = A^T b
+    var A = uniform(7, 4, 1)
+    var b = uniform(7, 0, 2)
+    var cod = CompleteOrthogonalDecomposition(A)
+    assert_equal(cod.rank, 4)
+    var x = cod.solve(b)
+    assert_true(_normal_residual(A, x, b) < 1e-14)
+
+    # underdetermined, full row rank: the shortest solution is in range(A^T)
+    var U = uniform(2, 5, 3)
+    var c = uniform(2, 0, 4)
+    var xu = lstsq(U, c)
+    var r = _matvec(U, xu)
+    for i in range(2):
+        assert_almost_equal(
+            r.unsafe_get(i), c.unsafe_get(i), atol=1e-14, rtol=0
+        )
+    # x = U^T y for the y solving (U U^T) y = c
+    var g = real_array(2, 2)
+    for i in range(2):
+        for j in range(2):
+            var t = 0.0
+            for k in range(5):
+                t += U.unsafe_get(i * 5 + k) * U.unsafe_get(j * 5 + k)
+            g.unsafe_set(i * 2 + j, t)
+    var y = dense.solve(g, c)
+    for k in range(5):
+        var want = U.unsafe_get(k) * y.unsafe_get(0) + U.unsafe_get(
+            5 + k
+        ) * y.unsafe_get(1)
+        assert_almost_equal(xu.unsafe_get(k), want, atol=1e-13, rtol=0)
+
+    # rank 3 of 4: column 3 = column 0 + column 1, so (1, 1, 0, -1) spans
+    # the null space and the shortest solution is orthogonal to it
+    var D = uniform(6, 4, 5)
+    for i in range(6):
+        D.unsafe_set(i * 4 + 3, D.unsafe_get(i * 4) + D.unsafe_get(i * 4 + 1))
+    var d = uniform(6, 0, 6)
+    var cd = CompleteOrthogonalDecomposition(D)
+    assert_equal(cd.rank, 3)
+    var xd = cd.solve(d)
+    assert_true(_normal_residual(D, xd, d) < 1e-14)
+    var along = xd.unsafe_get(0) + xd.unsafe_get(1) - xd.unsafe_get(3)
+    assert_true(abs(along) < 1e-14, String(along))
+
+    # rank 0
+    var Z = real_array(3, 2)
+    var cz = CompleteOrthogonalDecomposition(Z)
+    assert_equal(cz.rank, 0)
+    var xz = cz.solve(uniform(3, 0, 7))
+    assert_equal(xz.unsafe_get(0), 0.0)
+    assert_equal(xz.unsafe_get(1), 0.0)
+
+    with assert_raises():
+        _ = cod.solve(uniform(6, 0, 8))
 
 
 def test_eigh_generalized() raises:

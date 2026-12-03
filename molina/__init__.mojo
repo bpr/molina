@@ -31,7 +31,8 @@ Modules
   `DiagonalOperator`, `CSRMatrix`, and the `IndexSet` trait that row
   selection takes.
 - `dense`: pivoted LU, Cholesky, Householder/QL `eigh`, tridiagonal
-  eigenvalues.
+  eigenvalues, minimum-norm least squares
+  (`CompleteOrthogonalDecomposition`, `lstsq`).
 - `ordering`, `sparse_ldlt`, `supernodal`: the sparse direct solvers.
 - `linalg`: the iterative solvers, `spsolve`, `eigh_generalized`.
 - `lanczos`: `eigsh`. `amg`: `SmoothedAggregation`.
@@ -60,7 +61,7 @@ from molina.operator import (
 )
 from molina.diagonal import DiagonalOperator
 from molina.sparse import COOEntries, CSRMatrix
-from molina.dense import EighResult
+from molina.dense import CompleteOrthogonalDecomposition, EighResult, lstsq
 from molina.ordering import amd_ordering
 from molina.sparse_ldlt import (
     FactorLayout,

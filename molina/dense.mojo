@@ -5,7 +5,10 @@
 """
 Small dense linear algebra (`molina.dense`).
 ============================================
-LU factorization with row partial pivoting on `RealArray`s.
+LU factorization with row partial pivoting on `RealArray`s; Cholesky;
+symmetric eigenproblems; and minimum-norm least squares through a
+complete orthogonal decomposition (`CompleteOrthogonalDecomposition`,
+`lstsq`).
 
 NuMojo 0.12's `linalg.solve` factors without row exchanges, which breaks on
 the saddle-point systems DEC builds (the circumcenter system has a zero
@@ -725,6 +728,319 @@ def _tql2[
                     var t = V.unsafe_get(i * n + j)
                     V.unsafe_set(i * n + j, V.unsafe_get(k * n + j))
                     V.unsafe_set(k * n + j, t)
+
+
+comptime _EPS = 2.220446049250313e-16
+"""The machine epsilon of `Float64`."""
+comptime _TINY = 2.2250738585072014e-308
+"""The smallest normal `Float64`: a reflector whose tail's squared norm is
+no larger is the identity."""
+
+
+@always_inline
+def _reflector(alpha: Float64, tail_sq: Float64) -> Tuple[Float64, Float64]:
+    """The Householder reflector `H = I - tau [1; v] [1; v]^T` mapping
+    `[alpha; x]` to `[beta; 0]`, as `(tau, beta)`; `v = x / (alpha - beta)`.
+    `beta` has the sign opposite `alpha`'s (no cancellation in
+    `alpha - beta`); a zero tail gives `tau = 0`, `beta = alpha`."""
+    if tail_sq <= _TINY:
+        return (0.0, alpha)
+    var beta = sqrt(alpha * alpha + tail_sq)
+    if alpha >= 0:
+        beta = -beta
+    return ((beta - alpha) / beta, beta)
+
+
+struct CompleteOrthogonalDecomposition(Movable):
+    """The complete orthogonal decomposition `A P = Q [T 0; 0 0] Z` of an
+    `m x n` matrix, for minimum-norm least squares.
+
+    ```mojo
+    var cod = CompleteOrthogonalDecomposition(A)   # m x n, any rank
+    var x = cod.solve(b)        # argmin |x| among the minimizers of |A x - b|
+    print(cod.rank)
+    ```
+
+    `A P = Q R` is a Householder QR factorization with column pivoting
+    (Businger and Golub: at each step the remaining column of largest norm,
+    the norms downdated as in LAPACK's `xGEQP3`, recomputed when the
+    downdate loses too much, LAPACK Working Note 176). The rank `r` is the
+    number of diagonal entries of `R` larger than `threshold` times the
+    largest; by default `threshold = eps * min(m, n)`, the default of
+    Eigen's `ColPivHouseholderQR` and `CompleteOrthogonalDecomposition`,
+    so results match codes built on them (geometry-central's polygon
+    operators). When `r < n`, Householder reflectors from the right
+    reduce the leading `r` rows `[R11 R12]` to `[T 0]` (LAPACK's
+    `xTZRZF`), so that the minimum-norm solution is
+    `P Z^T [T^-1 (Q^T b)[:r]; 0]`. The rows of `R` past `r` are treated as
+    zero.
+    """
+
+    var qr: RealArray
+    """`m x n`, row-major: `R` (or `T` and `Z`'s reflectors) on and above
+    the diagonal, `Q`'s reflectors below it."""
+    var q_taus: List[Float64]
+    """The scale of each of `Q`'s reflectors."""
+    var z_taus: List[Float64]
+    """The scale of each of `Z`'s reflectors (when `rank < n`)."""
+    var permutation: List[Int]
+    """Column `j` of `A P` is column `permutation[j]` of `A`."""
+    var rank: Int
+    """The numerical rank."""
+    var max_pivot: Float64
+    """The largest magnitude on `R`'s diagonal."""
+
+    def __init__(out self, A: RealArray) raises:
+        """Factors `A`, with the default rank threshold.
+
+        Args:
+            A: An `m x n` matrix (rank 2).
+
+        Raises:
+            If `A` is not a matrix.
+        """
+        var size = min(A.rows(), A.cols())
+        self = Self(A, threshold=_EPS * Float64(max(size, 1)))
+
+    def __init__(out self, A: RealArray, *, threshold: Float64) raises:
+        """Factors `A`.
+
+        Args:
+            A: An `m x n` matrix (rank 2).
+            threshold: A diagonal entry of `R` counts toward the rank when
+                its magnitude exceeds `threshold` times the largest.
+
+        Raises:
+            If `A` is not a matrix.
+        """
+        if A.ndim != 2:
+            raise Error("CompleteOrthogonalDecomposition: expected a matrix")
+        var m = A.rows()
+        var n = A.cols()
+        var size = min(m, n)
+        self.qr = A.copy()
+        self.q_taus = List[Float64](length=size, fill=0.0)
+        self.z_taus = List[Float64]()
+        self.permutation = List[Int](capacity=n)
+        for j in range(n):
+            self.permutation.append(j)
+        self.max_pivot = 0.0
+        self.rank = 0
+
+        # Column norms: `updated` is downdated each step, `direct` the last
+        # one computed directly (to tell when the downdate has drifted).
+        var updated = List[Float64](capacity=n)
+        for j in range(n):
+            updated.append(self._column_norm(j, 0))
+        var direct = updated.copy()
+        var downdate_limit = sqrt(_EPS)
+        for k in range(size):
+            var p = k
+            for j in range(k + 1, n):
+                if updated[j] > updated[p]:
+                    p = j
+            if p != k:
+                for i in range(m):
+                    var t = self.qr.unsafe_get(i * n + k)
+                    self.qr.unsafe_set(i * n + k, self.qr.unsafe_get(i * n + p))
+                    self.qr.unsafe_set(i * n + p, t)
+                self.permutation.swap_elements(k, p)
+                updated.swap_elements(k, p)
+                direct.swap_elements(k, p)
+            # the reflector for column k, rows k..m
+            var alpha = self.qr.unsafe_get(k * n + k)
+            var tail_sq = 0.0
+            for i in range(k + 1, m):
+                var x = self.qr.unsafe_get(i * n + k)
+                tail_sq += x * x
+            var tau_beta = _reflector(alpha, tail_sq)
+            var tau = tau_beta[0]
+            var beta = tau_beta[1]
+            if tau != 0.0:
+                var scale = alpha - beta
+                for i in range(k + 1, m):
+                    self.qr.unsafe_set(
+                        i * n + k, self.qr.unsafe_get(i * n + k) / scale
+                    )
+            else:
+                for i in range(k + 1, m):
+                    self.qr.unsafe_set(i * n + k, 0.0)
+            self.qr.unsafe_set(k * n + k, beta)
+            self.q_taus[k] = tau
+            self.max_pivot = max(self.max_pivot, abs(beta))
+            # apply it to columns k+1..n
+            if tau != 0.0:
+                for j in range(k + 1, n):
+                    var w = 0.0
+                    for i in range(k + 1, m):
+                        w += self.qr.unsafe_get(i * n + k) * self.qr.unsafe_get(
+                            i * n + j
+                        )
+                    w += self.qr.unsafe_get(k * n + j)
+                    self.qr.unsafe_set(
+                        k * n + j, self.qr.unsafe_get(k * n + j) - tau * w
+                    )
+                    for i in range(k + 1, m):
+                        var v = self.qr.unsafe_get(i * n + k)
+                        self.qr.unsafe_set(
+                            i * n + j,
+                            self.qr.unsafe_get(i * n + j) - tau * v * w,
+                        )
+            # downdate the remaining norms
+            for j in range(k + 1, n):
+                if updated[j] == 0.0:
+                    continue
+                var t = abs(self.qr.unsafe_get(k * n + j)) / updated[j]
+                t = (1.0 + t) * (1.0 - t)
+                t = max(t, 0.0)
+                var ratio = updated[j] / direct[j]
+                if t * (ratio * ratio) <= downdate_limit:
+                    direct[j] = self._column_norm(j, k + 1)
+                    updated[j] = direct[j]
+                else:
+                    updated[j] *= sqrt(t)
+
+        var cut = self.max_pivot * threshold
+        for i in range(size):
+            if abs(self.qr.unsafe_get(i * n + i)) > cut:
+                self.rank += 1
+        var r = self.rank
+        if r < n:
+            # [R11 R12] -> [T 0] Z: row k's reflector acts on columns k and
+            # r..n, last row first
+            self.z_taus = List[Float64](length=size, fill=0.0)
+            for k in range(r - 1, -1, -1):
+                var alpha = self.qr.unsafe_get(k * n + k)
+                var tail_sq = 0.0
+                for j in range(r, n):
+                    var x = self.qr.unsafe_get(k * n + j)
+                    tail_sq += x * x
+                var tau_beta = _reflector(alpha, tail_sq)
+                var tau = tau_beta[0]
+                var beta = tau_beta[1]
+                if tau != 0.0:
+                    var scale = alpha - beta
+                    for j in range(r, n):
+                        self.qr.unsafe_set(
+                            k * n + j, self.qr.unsafe_get(k * n + j) / scale
+                        )
+                else:
+                    for j in range(r, n):
+                        self.qr.unsafe_set(k * n + j, 0.0)
+                self.qr.unsafe_set(k * n + k, beta)
+                self.z_taus[k] = tau
+                if tau == 0.0:
+                    continue
+                for i in range(k):
+                    var w = 0.0
+                    for j in range(r, n):
+                        w += self.qr.unsafe_get(i * n + j) * self.qr.unsafe_get(
+                            k * n + j
+                        )
+                    w += self.qr.unsafe_get(i * n + k)
+                    self.qr.unsafe_set(
+                        i * n + k, self.qr.unsafe_get(i * n + k) - tau * w
+                    )
+                    for j in range(r, n):
+                        var v = self.qr.unsafe_get(k * n + j)
+                        self.qr.unsafe_set(
+                            i * n + j,
+                            self.qr.unsafe_get(i * n + j) - tau * w * v,
+                        )
+
+    def _column_norm(self, j: Int, start: Int) -> Float64:
+        var n = self.qr.cols()
+        var s = 0.0
+        for i in range(start, self.qr.rows()):
+            var x = self.qr.unsafe_get(i * n + j)
+            s += x * x
+        return sqrt(s)
+
+    def solve(self, b: RealArray) raises -> RealArray:
+        """The minimum-norm least-squares solution of `A x = b`: among the
+        `x` minimizing `|A x - b|`, the shortest (for the rank found).
+
+        Args:
+            b: A vector of length `m`.
+
+        Returns:
+            `x`, of length `n`.
+
+        Raises:
+            If `b`'s length is not `m`.
+        """
+        var m = self.qr.rows()
+        var n = self.qr.cols()
+        if len(b) != m:
+            raise Error("CompleteOrthogonalDecomposition.solve: wrong length")
+        var x = real_vector(n)
+        var r = self.rank
+        if r == 0:
+            return x^
+        # c = Q^T b (the first r reflectors)
+        var c = b.copy()
+        for k in range(r):
+            var tau = self.q_taus[k]
+            if tau == 0.0:
+                continue
+            var w = 0.0
+            for i in range(k + 1, m):
+                w += self.qr.unsafe_get(i * n + k) * c.unsafe_get(i)
+            w += c.unsafe_get(k)
+            c.unsafe_set(k, c.unsafe_get(k) - tau * w)
+            for i in range(k + 1, m):
+                c.unsafe_set(
+                    i, c.unsafe_get(i) - tau * self.qr.unsafe_get(i * n + k) * w
+                )
+        # z = T^-1 c[:r], by columns
+        var z = real_vector(n)
+        for i in range(r):
+            z.unsafe_set(i, c.unsafe_get(i))
+        for i in range(r - 1, -1, -1):
+            var zi = z.unsafe_get(i) / self.qr.unsafe_get(i * n + i)
+            z.unsafe_set(i, zi)
+            for s in range(i):
+                z.unsafe_set(
+                    s, z.unsafe_get(s) - zi * self.qr.unsafe_get(s * n + i)
+                )
+        # y = Z^T [z; 0]
+        if r < n:
+            for k in range(r):
+                var tau = self.z_taus[k]
+                if tau == 0.0:
+                    continue
+                var w = 0.0
+                for j in range(r, n):
+                    w += self.qr.unsafe_get(k * n + j) * z.unsafe_get(j)
+                w += z.unsafe_get(k)
+                z.unsafe_set(k, z.unsafe_get(k) - tau * w)
+                for j in range(r, n):
+                    z.unsafe_set(
+                        j,
+                        z.unsafe_get(j)
+                        - tau * self.qr.unsafe_get(k * n + j) * w,
+                    )
+        # x = P y
+        for j in range(n):
+            x.unsafe_set(self.permutation[j], z.unsafe_get(j))
+        return x^
+
+
+def lstsq(A: RealArray, b: RealArray) raises -> RealArray:
+    """The minimum-norm least-squares solution of `A x = b`, through
+    `CompleteOrthogonalDecomposition` (its default rank threshold).
+
+    Args:
+        A: An `m x n` matrix, of any rank.
+        b: A vector of length `m`.
+
+    Returns:
+        The shortest `x` minimizing `|A x - b|`.
+
+    Raises:
+        If the shapes do not match.
+    """
+    return CompleteOrthogonalDecomposition(A).solve(b)
 
 
 def _dot_at(a: RealArray, i: Int, b: RealArray, j: Int, n: Int) -> Float64:

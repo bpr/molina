@@ -4,7 +4,8 @@ Linear algebra in pure Mojo:
 
 - `RealArray` vectors and dense matrices, and `CSRMatrix`.
 - The `LinearOperator` and `Preconditioner` traits.
-- Dense pivoted LU, Cholesky and Householder/QL `eigh`.
+- Dense pivoted LU, Cholesky, Householder/QL `eigh`, and minimum-norm
+  least squares (`CompleteOrthogonalDecomposition`, `lstsq`).
 - AMD ordering, and simplicial and supernodal sparse LDLᵀ and Cholesky,
   the supernodal factor parallel.
 - Krylov solvers: `cg`, `minres` and `lsqr`.
