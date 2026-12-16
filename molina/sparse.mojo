@@ -148,6 +148,32 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
         self.data = data^
         self._canonicalize()
 
+    def __init__(out self, *, var diagonal: List[Float64]):
+        """A square diagonal matrix holding `diagonal` (taken, not copied).
+
+        Every diagonal entry is stored, zeros too, as `diag()` stores them.
+        The arrays are written directly, already in canonical order, so
+        this is the cheap way to build a large diagonal matrix (a lumped
+        mass matrix, a Hodge star).
+
+        Args:
+            diagonal: The diagonal entries.
+        """
+        var n = len(diagonal)
+        var indptr = List[Int](unsafe_uninit_length=n + 1)
+        var indices = List[Int](unsafe_uninit_length=n)
+        var ip = indptr.unsafe_ptr()
+        var ix = indices.unsafe_ptr()
+        for i in range(n):
+            ip[unsafe_offset=i] = i
+            ix[unsafe_offset=i] = i
+        ip[unsafe_offset=n] = n
+        self.nrows = n
+        self.ncols = n
+        self.indptr = indptr^
+        self.indices = indices^
+        self.data = diagonal^
+
     @staticmethod
     def from_coo(
         nrows: Int,
@@ -242,8 +268,7 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
         Raises:
             Does not raise in practice.
         """
-        var ones = List[Float64](length=n, fill=1.0)
-        return Self.diag(ones)
+        return Self(diagonal=List[Float64](length=n, fill=1.0))
 
     @staticmethod
     def diag(values: List[Float64]) raises -> Self:
@@ -258,14 +283,7 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
         Raises:
             Does not raise in practice.
         """
-        var n = len(values)
-        var indptr = List[Int](capacity=n + 1)
-        var indices = List[Int](capacity=n)
-        for i in range(n + 1):
-            indptr.append(i)
-        for i in range(n):
-            indices.append(i)
-        return Self(n, n, indptr^, indices^, values.copy())
+        return Self(diagonal=values.copy())
 
     @staticmethod
     def diag(values: RealArray) raises -> Self:
@@ -280,10 +298,10 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
         Raises:
             Does not raise in practice.
         """
-        var vals = List[Float64](capacity=values.size)
+        var vals = List[Float64](unsafe_uninit_length=values.size)
         for i in range(values.size):
-            vals.append(values.unsafe_get(i))
-        return Self.diag(vals)
+            vals[i] = values.unsafe_get(i)
+        return Self(diagonal=vals^)
 
     @staticmethod
     def from_dense(a: RealArray) raises -> Self:

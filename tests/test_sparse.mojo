@@ -73,5 +73,32 @@ def test_raw_arrays_are_validated() raises:
         _ = CSRMatrix.bmat(List[List[Optional[CSRMatrix]]]())
 
 
+def test_diagonal_constructor() raises:
+    # the arrays written directly are the canonical ones from_coo builds,
+    # zeros stored too
+    var values: List[Float64] = [2.0, 0.0, -3.5, 1e-300]
+    var D = CSRMatrix(diagonal=values.copy())
+    var C = CSRMatrix.from_coo(4, 4, [0, 1, 2, 3], [0, 1, 2, 3], values)
+    assert_equal(D.nrows, 4)
+    assert_equal(D.ncols, 4)
+    assert_equal(D.nnz(), 4)
+    assert_true(D.indptr == C.indptr)
+    assert_true(D.indices == C.indices)
+    assert_true(D.data == values)
+    assert_true(CSRMatrix.diag(values).data == values)
+    var from_array = CSRMatrix.diag(real_vector_from_list(values))
+    assert_true(from_array.indptr == C.indptr)
+    assert_true(from_array.data == values)
+    var I = CSRMatrix.identity(3)
+    assert_true(I.indices == [0, 1, 2])
+    assert_true(I.data == [1.0, 1.0, 1.0])
+    var y = D @ real_vector_from_list([1.0, 2.0, 2.0, 1.0])
+    assert_equal(y.unsafe_get(2), -7.0)
+    var E = CSRMatrix(diagonal=List[Float64]())
+    assert_equal(E.nrows, 0)
+    assert_equal(len(E.indptr), 1)
+    assert_equal(E.indptr[0], 0)
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()
