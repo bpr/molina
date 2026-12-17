@@ -73,6 +73,12 @@ fails on the pixi-build-mojo backend); its own tasks run on older pixi.
   tile and tail code), write the multiply-adds as explicit `x.fma(y, acc)`.
 - Mojo's `>>` by 64 or more is undefined (it gave garbage): bound shift
   loops.
+- Mojo 1.3.0rc4 miscompiled two `__init__`s that grow a `List` field of
+  `out self` (`self.xs.append(...)` in a loop, before every field is
+  set): molina's `SparseLU` freed the last factor's lists a second time,
+  and MojoDEC's `_WhitneyElement` wrote past a buffer. Not reduced to a
+  minimal repro. Build such lists in locals and move them in at the end
+  (`self.xs = xs^`); `mojo build --sanitize address` finds the symptom.
 
 ## Architecture
 
