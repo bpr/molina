@@ -78,10 +78,10 @@ def test_cg() raises:
         )
     # the iteration limit, and an indefinite matrix
     var short = cg(A, b, rtol=1e-12, maxiter=3)
-    assert_true(short.stop == StopReason.MAX_ITER)
+    assert_true(short.stop == StopReason.max_iter)
     assert_equal(short.iterations, 3)
     var neg = cg(A * -1.0, b)
-    assert_true(neg.stop == StopReason.BREAKDOWN)
+    assert_true(neg.stop == StopReason.breakdown)
     assert_equal(String(neg.stop), "breakdown")
     var x0 = neg^.take_x()
     assert_equal(x0.size, 50)
@@ -321,7 +321,7 @@ def test_cg_reports_nan_as_breakdown() raises:
     b.unsafe_set(0, 1.0)
     b.unsafe_set(1, 1.0)
     var res = cg(A, b)
-    assert_true(res.stop == StopReason.BREAKDOWN)
+    assert_true(res.stop == StopReason.breakdown)
 
 
 def _scaled_laplacian(n: Int) raises -> CSRMatrix:
@@ -401,11 +401,11 @@ def test_minres_indefinite() raises:
             res.x.unsafe_get(i), x.unsafe_get(i), atol=1e-8 * xnorm, rtol=0
         )
     # cg cannot do this: p^T A p changes sign
-    assert_true(cg(A, b).stop == StopReason.BREAKDOWN)
+    assert_true(cg(A, b).stop == StopReason.breakdown)
     # the residual never grows: a short run is no worse than a shorter one
     var r5 = minres(A, b, maxiter=5)
     var r10 = minres(A, b, maxiter=10)
-    assert_true(r5.stop == StopReason.MAX_ITER)
+    assert_true(r5.stop == StopReason.max_iter)
     assert_equal(r10.iterations, 10)
     assert_true(r10.residual_norm <= r5.residual_norm)
     # b = 0: x = 0 at once
@@ -554,8 +554,8 @@ def test_solver_input_checks() raises:
         _ = minres(A, b, maxiter=-1)
     # an indefinite preconditioner shows as a breakdown
     var neg = DiagonalOperator(List[Float64](length=n, fill=-1.0))
-    assert_true(cg(A, b, M=neg).stop == StopReason.BREAKDOWN)
-    assert_true(minres(A, b, M=neg).stop == StopReason.BREAKDOWN)
+    assert_true(cg(A, b, M=neg).stop == StopReason.breakdown)
+    assert_true(minres(A, b, M=neg).stop == StopReason.breakdown)
     # Jacobi needs a square matrix with a nonzero diagonal
     with assert_raises(contains="entry 1 is 0"):
         _ = jacobi(

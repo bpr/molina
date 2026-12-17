@@ -29,7 +29,7 @@ from molina.utils import (
 )
 
 
-comptime _W = 8
+comptime _w = 8
 """SIMD width of the inner loops: 8 doubles."""
 
 
@@ -730,9 +730,9 @@ def _tql2[
                     V.unsafe_set(k * n + j, t)
 
 
-comptime _EPS = 2.220446049250313e-16
+comptime _eps = 2.220446049250313e-16
 """The machine epsilon of `Float64`."""
-comptime _TINY = 2.2250738585072014e-308
+comptime _tiny = 2.2250738585072014e-308
 """The smallest normal `Float64`: a reflector whose tail's squared norm is
 no larger is the identity."""
 
@@ -743,7 +743,7 @@ def _reflector(alpha: Float64, tail_sq: Float64) -> Tuple[Float64, Float64]:
     `[alpha; x]` to `[beta; 0]`, as `(tau, beta)`; `v = x / (alpha - beta)`.
     `beta` has the sign opposite `alpha`'s (no cancellation in
     `alpha - beta`); a zero tail gives `tau = 0`, `beta = alpha`."""
-    if tail_sq <= _TINY:
+    if tail_sq <= _tiny:
         return (0.0, alpha)
     var beta = sqrt(alpha * alpha + tail_sq)
     if alpha >= 0:
@@ -800,7 +800,7 @@ struct CompleteOrthogonalDecomposition(Movable):
             If `A` is not a matrix.
         """
         var size = min(A.rows(), A.cols())
-        self = Self(A, threshold=_EPS * Float64(max(size, 1)))
+        self = Self(A, threshold=_eps * Float64(max(size, 1)))
 
     def __init__(out self, A: RealArray, *, threshold: Float64) raises:
         """Factors `A`.
@@ -833,7 +833,7 @@ struct CompleteOrthogonalDecomposition(Movable):
         for j in range(n):
             updated.append(self._column_norm(j, 0))
         var direct = updated.copy()
-        var downdate_limit = sqrt(_EPS)
+        var downdate_limit = sqrt(_eps)
         for k in range(size):
             var p = k
             for j in range(k + 1, n):
@@ -1045,11 +1045,11 @@ def lstsq(A: RealArray, b: RealArray) raises -> RealArray:
 
 def _dot_at(a: RealArray, i: Int, b: RealArray, j: Int, n: Int) -> Float64:
     """`sum(a[i + t] * b[j + t] for t < n)`, on the flat buffers."""
-    var acc = SIMD[DType.float64, _W](0)
+    var acc = SIMD[DType.float64, _w](0)
     var t = 0
-    while t + _W <= n:
-        acc += a.unsafe_load[_W](i + t) * b.unsafe_load[_W](j + t)
-        t += _W
+    while t + _w <= n:
+        acc += a.unsafe_load[_w](i + t) * b.unsafe_load[_w](j + t)
+        t += _w
     var s = acc.reduce_add()
     while t < n:
         s += a.unsafe_get(i + t) * b.unsafe_get(j + t)
@@ -1061,11 +1061,11 @@ def _row_sub(mut a: RealArray, dst: Int, src: Int, f: Float64, n: Int):
     """`a[dst + t] -= f * a[src + t]` for `t < n`; the ranges must not
     overlap."""
     var t = 0
-    while t + _W <= n:
-        a.unsafe_store[_W](
-            dst + t, a.unsafe_load[_W](dst + t) - f * a.unsafe_load[_W](src + t)
+    while t + _w <= n:
+        a.unsafe_store[_w](
+            dst + t, a.unsafe_load[_w](dst + t) - f * a.unsafe_load[_w](src + t)
         )
-        t += _W
+        t += _w
     while t < n:
         a.unsafe_set(dst + t, a.unsafe_get(dst + t) - f * a.unsafe_get(src + t))
         t += 1
@@ -1078,12 +1078,12 @@ def _rotate_rows(mut V: List[Float64], n: Int, i: Int, c: Float64, s: Float64):
     var a = i * n
     var b = a + n
     var k = 0
-    while k + _W <= n:
-        var x = p.unsafe_load[width=_W](a + k)
-        var y = p.unsafe_load[width=_W](b + k)
+    while k + _w <= n:
+        var x = p.unsafe_load[width=_w](a + k)
+        var y = p.unsafe_load[width=_w](b + k)
         p.unsafe_store(b + k, s * x + c * y)
         p.unsafe_store(a + k, c * x - s * y)
-        k += _W
+        k += _w
     while k < n:
         var x = p[unsafe_offset=a + k]
         var y = p[unsafe_offset=b + k]

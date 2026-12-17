@@ -49,7 +49,7 @@ from molina.dense import EighResult
 from molina.sparse_ldlt import SparseCholesky, SparseLDLT
 
 
-comptime _BREAKDOWN = 1e-10
+comptime _breakdown = 1e-10
 """A new Lanczos vector whose `M` norm is below this fraction of `OP v`'s
 spans nothing new: the basis is an invariant subspace."""
 
@@ -140,7 +140,7 @@ def _fresh_vector(
         _ = _orthogonalize(v, locked.X, locked.MX, len(locked.theta))
         _ = _orthogonalize(v, V, MV, count)
     var after = _m_normalize(v, Mv, M)
-    return after > _BREAKDOWN * before
+    return after > _breakdown * before
 
 
 def eigsh(
@@ -331,7 +331,7 @@ def _eigsh(
                 nev,
             )
         )
-    var probe_size = min(nev, _PROBE)
+    var probe_size = min(nev, _probe)
     var probe_ncv = min(n, max(2 * probe_size + 1, 20))
     while True:
         var probe = _run(
@@ -373,7 +373,7 @@ def _eigsh(
     return EighResult(values^, vectors^)
 
 
-comptime _PROBE = 4
+comptime _probe = 4
 """Pairs each locked search of the complement looks for."""
 
 
@@ -463,7 +463,7 @@ def _run(
                 size += h[i] * h[i]
             beta = _m_normalize(w, Mw, M)
             size = sqrt(size + beta * beta)
-            if beta > _BREAKDOWN * size:
+            if beta > _breakdown * size:
                 V[j + 1] = w^
                 MV[j + 1] = Mw^
             else:

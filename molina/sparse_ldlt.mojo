@@ -31,7 +31,7 @@ pattern, the "reach" of row `k` of `A` in the elimination tree, is found
 first, so the work is proportional to the flops; it suits 2D meshes.
 Supernodal: columns with the same pattern below a dense triangle stored
 as one dense block and factored by dense kernels; it suits 3D meshes,
-where the factor fills in. `FactorLayout.AUTO` picks by the flops per
+where the factor fills in. `FactorLayout.auto` picks by the flops per
 entry of `L`, from the symbolic analysis.
 
 MojoDEC's typed factorizations, of operators on cochains, are in
@@ -54,11 +54,11 @@ from molina.ordering import amd_ordering
 from molina.supernodal import _Supernodal, etree_postorder
 
 
-comptime _NONE = -1
-comptime _PARALLEL_SOLVE_WORK = 4.0e6
+comptime _none = -1
+comptime _parallel_solve_work = 4.0e6
 """Solves of fewer stored entries times right-hand sides run serially."""
-comptime _SUPERNODAL_RATIO = 20.0
-"""`FactorLayout.AUTO` goes supernodal above this many flops per entry of
+comptime _supernodal_ratio = 20.0
+"""`FactorLayout.auto` goes supernodal above this many flops per entry of
 `L` (faer's rule, with faer's 40 lowered to where molina's kernels
 measured even: simplicial was 1.3x faster at 10, the two tied at 12-16,
 supernodal was 1.5x faster at 21 and 2x at 35)."""
@@ -69,13 +69,13 @@ struct FactorLayout(Equatable, ImplicitlyCopyable, Writable):
 
     var _code: UInt8
 
-    comptime AUTO = FactorLayout(0)
+    comptime auto = FactorLayout(0)
     """Supernodal when the symbolic analysis counts more than 20 flops
     per entry of `L` (3D meshes, 2D ones past a few thousand vertices),
     simplicial otherwise."""
-    comptime SIMPLICIAL = FactorLayout(1)
+    comptime simplicial = FactorLayout(1)
     """One sparse column at a time (up-looking)."""
-    comptime SUPERNODAL = FactorLayout(2)
+    comptime supernodal = FactorLayout(2)
     """Dense blocks of columns sharing a pattern (left-looking)."""
 
     def __init__(out self, code: UInt8):
@@ -116,9 +116,9 @@ struct FillOrdering(Equatable, ImplicitlyCopyable, Writable):
 
     var _code: UInt8
 
-    comptime AMD = FillOrdering(0)
+    comptime amd = FillOrdering(0)
     """Approximate minimum degree (`amd_ordering`), zero diagonals last."""
-    comptime NATURAL = FillOrdering(1)
+    comptime natural = FillOrdering(1)
     """No permutation: the matrix's own order."""
 
     def __init__(out self, code: UInt8):
@@ -221,7 +221,7 @@ struct SparseLDLT(LinearOperator, Movable):
     var refinement_steps: Int
     """Steps of iterative refinement each solve takes."""
     var layout: FactorLayout
-    """The layout used: `SIMPLICIAL` or `SUPERNODAL`, never `AUTO`."""
+    """The layout used: `simplicial` or `supernodal`, never `auto`."""
     var _nnz: Int
     var _super: Optional[_Supernodal]
     var _perm_inv: List[Int]
@@ -236,12 +236,12 @@ struct SparseLDLT(LinearOperator, Movable):
         out self,
         A: CSRMatrix,
         *,
-        ordering: FillOrdering = FillOrdering.AMD,
+        ordering: FillOrdering = FillOrdering.amd,
         perm: Optional[List[Int]] = None,
         signs: Optional[List[Int]] = None,
         regularization: Float64 = 0,
         refinement_steps: Int = 1,
-        layout: FactorLayout = FactorLayout.AUTO,
+        layout: FactorLayout = FactorLayout.auto,
     ) raises:
         """Factor `A`.
 
@@ -264,7 +264,7 @@ struct SparseLDLT(LinearOperator, Movable):
             refinement_steps: Iterative refinement steps per solve; 0
                 for the bare triangular solves. With a regularization,
                 2 or 3.
-            layout: Simplicial or supernodal `L`, or `AUTO` to choose.
+            layout: Simplicial or supernodal `L`, or `auto` to choose.
 
         Raises:
             If `A` is not square or not symmetric (an entry differs from
@@ -300,7 +300,7 @@ struct SparseLDLT(LinearOperator, Movable):
         self.refinement_steps = refinement_steps
         if perm:
             self.perm = perm.value().copy()
-        elif ordering == FillOrdering.AMD:
+        elif ordering == FillOrdering.amd:
             self.perm = amd_ordering(A)
         else:
             self.perm = List[Int](capacity=n)
@@ -309,9 +309,9 @@ struct SparseLDLT(LinearOperator, Movable):
         self._perm_inv = _inverse_permutation(self.perm, n, "SparseLDLT")
         self._A = A.copy()
         var C = _PermutedLower(A, self._perm_inv)
-        var etree = List[Int](length=n, fill=_NONE)
+        var etree = List[Int](length=n, fill=_none)
         var counts = List[Int](length=n, fill=1)
-        var visited = List[Int](length=n, fill=_NONE)
+        var visited = List[Int](length=n, fill=_none)
         _etree_and_counts(C.Cp, C.Ci, etree, counts, visited)
         self._nnz = 0
         var flops: Float64 = 0
@@ -320,13 +320,13 @@ struct SparseLDLT(LinearOperator, Movable):
             var c = Float64(counts[j])
             flops += c + c * (c + 1) / 2
         self.layout = layout
-        if layout == FactorLayout.AUTO:
-            if flops > _SUPERNODAL_RATIO * Float64(max(self._nnz, 1)):
-                self.layout = FactorLayout.SUPERNODAL
+        if layout == FactorLayout.auto:
+            if flops > _supernodal_ratio * Float64(max(self._nnz, 1)):
+                self.layout = FactorLayout.supernodal
             else:
-                self.layout = FactorLayout.SIMPLICIAL
+                self.layout = FactorLayout.simplicial
         self._super = None
-        if self.layout == FactorLayout.SUPERNODAL:
+        if self.layout == FactorLayout.supernodal:
             self._Lp = List[Int]()
             self._Li = List[Int]()
             self._Lx = List[Float64]()
@@ -350,11 +350,11 @@ struct SparseLDLT(LinearOperator, Movable):
                 var label = List[Int](length=n, fill=0)
                 for k in range(n):
                     label[post[k]] = k
-                var etree2 = List[Int](length=n, fill=_NONE)
+                var etree2 = List[Int](length=n, fill=_none)
                 var counts2 = List[Int](length=n, fill=0)
                 for k in range(n):
                     var p = etree[post[k]]
-                    etree2[k] = label[p] if p != _NONE else _NONE
+                    etree2[k] = label[p] if p != _none else _none
                     counts2[k] = counts[post[k]]
                 etree = etree2^
                 counts = counts2^
@@ -388,7 +388,7 @@ struct SparseLDLT(LinearOperator, Movable):
             self._Li[self._Lp[j]] = j
         var stack = List[Int](length=n, fill=0)
         for k in range(n):
-            visited[k] = _NONE
+            visited[k] = _none
         for k in range(n):
             var top = _ereach(Cp, Ci, etree, k, visited, stack)
             for t in range(Cp[k], Cp[k + 1]):
@@ -611,7 +611,7 @@ struct SparseLDLT(LinearOperator, Movable):
         var work = Float64(self.stored_entries()) + Float64(
             self.refinement_steps
         ) * Float64(self.stored_entries() + self._A.nnz())
-        if m < 2 or work * Float64(m) < _PARALLEL_SOLVE_WORK:
+        if m < 2 or work * Float64(m) < _parallel_solve_work:
             self._solve_block(Bp, Op, Xp, Yp, m, 0, m)
         else:
 
@@ -731,10 +731,10 @@ struct SparseCholesky(Movable, Preconditioner):
     def __init__(
         out self,
         A: CSRMatrix,
-        ordering: FillOrdering = FillOrdering.AMD,
+        ordering: FillOrdering = FillOrdering.amd,
         *,
         perm: Optional[List[Int]] = None,
-        layout: FactorLayout = FactorLayout.AUTO,
+        layout: FactorLayout = FactorLayout.auto,
     ) raises:
         """Factor `A`.
 
@@ -743,7 +743,7 @@ struct SparseCholesky(Movable, Preconditioner):
             ordering: The fill-reducing permutation.
             perm: A permutation to use instead of `ordering`, as
                 `SparseLDLT` takes it.
-            layout: Simplicial or supernodal `L`, or `AUTO` to choose.
+            layout: Simplicial or supernodal `L`, or `auto` to choose.
 
         Raises:
             If `A` is not square or not symmetric, or a pivot is not
@@ -846,9 +846,9 @@ def cholesky_nonzeros(A: CSRMatrix, perm: List[Int]) raises -> Int:
     var C = _PermutedLower(
         A, _inverse_permutation(perm, n, "cholesky_nonzeros")
     )
-    var etree = List[Int](length=n, fill=_NONE)
+    var etree = List[Int](length=n, fill=_none)
     var counts = List[Int](length=n, fill=1)
-    var visited = List[Int](length=n, fill=_NONE)
+    var visited = List[Int](length=n, fill=_none)
     _etree_and_counts(C.Cp, C.Ci, etree, counts, visited)
     var total = 0
     for j in range(n):
@@ -862,10 +862,10 @@ def _inverse_permutation(
     """`perm`'s inverse; raises unless it is a permutation of `0..n-1`."""
     if len(perm) != n:
         raise Error(String(who, ": perm has ", len(perm), " entries for ", n))
-    var inv = List[Int](length=n, fill=_NONE)
+    var inv = List[Int](length=n, fill=_none)
     for k in range(n):
         var i = perm[k]
-        if i < 0 or i >= n or inv[i] != _NONE:
+        if i < 0 or i >= n or inv[i] != _none:
             raise Error(
                 String(who, ": perm is not a permutation (entry ", k, ")")
             )
@@ -926,14 +926,14 @@ def _etree_and_counts(
     faer's `column_counts_aat`."""
     var n = len(etree)
     for k in range(n):
-        etree[k] = _NONE
-        visited[k] = _NONE
+        etree[k] = _none
+        visited[k] = _none
         for t in range(Cp[k], Cp[k + 1]):
             var i = Ci[t]
-            while i != _NONE and i < k:
+            while i != _none and i < k:
                 var nxt = visited[i]
                 visited[i] = k
-                if nxt == _NONE:
+                if nxt == _none:
                     etree[i] = k
                 i = nxt
     var post = etree_postorder(etree)
@@ -954,22 +954,22 @@ def _etree_and_counts(
                 Ti[at[j]] = k
                 at[j] += 1
     # first[j]: the postorder position of j's first descendant
-    var first = List[Int](length=n, fill=_NONE)
+    var first = List[Int](length=n, fill=_none)
     for k in range(n):
         var j = post[k]
-        counts[j] = 1 if first[j] == _NONE else 0  # leaves of the tree
-        while j != _NONE and first[j] == _NONE:
+        counts[j] = 1 if first[j] == _none else 0  # leaves of the tree
+        while j != _none and first[j] == _none:
             first[j] = k
             j = etree[j]
-    var max_first = List[Int](length=n, fill=_NONE)
-    var prev_leaf = List[Int](length=n, fill=_NONE)
+    var max_first = List[Int](length=n, fill=_none)
+    var prev_leaf = List[Int](length=n, fill=_none)
     ref ancestor = visited
     for i in range(n):
         ancestor[i] = i
     for k in range(n):
         var j = post[k]
         var p = etree[j]
-        if p != _NONE:
+        if p != _none:
             counts[p] -= 1
         for t in range(Tp[j], Tp[j + 1]):
             var i = Ti[t]
@@ -981,7 +981,7 @@ def _etree_and_counts(
             var jprev = prev_leaf[i]
             prev_leaf[i] = j
             counts[j] += 1
-            if jprev == _NONE:
+            if jprev == _none:
                 continue  # i's first leaf: its subtree is this path so far
             var lca = jprev
             while lca != ancestor[lca]:
@@ -992,11 +992,11 @@ def _etree_and_counts(
                 ancestor[node] = lca
                 node = nxt
             counts[lca] -= 1
-        if p != _NONE:
+        if p != _none:
             ancestor[j] = p
     for j in range(n):  # children come before their parents
         var p = etree[j]
-        if p != _NONE:
+        if p != _none:
             counts[p] += counts[j]
 
 

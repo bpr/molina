@@ -93,7 +93,7 @@ def test_amd_is_a_permutation_with_zero_diagonals_last() raises:
     # fewer nonzeros in L than with the natural (banded) order
     var amd = SparseCholesky(K).factor.factor_nonzeros()
     var natural = SparseCholesky(
-        K, FillOrdering.NATURAL
+        K, FillOrdering.natural
     ).factor.factor_nonzeros()
     assert_true(amd < natural)
     # the constraint rows of a saddle point come last
@@ -215,7 +215,7 @@ def test_ldlt_solves_saddle_points_without_pivoting() raises:
     # the zero block's: refused, naming the row
     var Z = _saddle(M, d1, True)
     with assert_raises(contains="pivot 0 (row 0 of the matrix) is 0"):
-        _ = SparseLDLT(Z, ordering=FillOrdering.NATURAL)
+        _ = SparseLDLT(Z, ordering=FillOrdering.natural)
 
 
 def test_regularization_and_refinement() raises:
@@ -235,7 +235,7 @@ def test_regularization_and_refinement() raises:
     var b = probe_vector(m + c, 5)
     var F = SparseLDLT(
         A,
-        ordering=FillOrdering.NATURAL,
+        ordering=FillOrdering.natural,
         signs=signs^,
         regularization=1e-10,
         refinement_steps=3,
@@ -278,7 +278,7 @@ def test_symbolic_count_and_given_permutation() raises:
             natural.append(i)
         assert_equal(
             cholesky_nonzeros(K, natural),
-            SparseLDLT(K, ordering=FillOrdering.NATURAL).factor_nonzeros(),
+            SparseLDLT(K, ordering=FillOrdering.natural).factor_nonzeros(),
         )
         # a given permutation is the ordering
         var b = probe_vector(K.nrows, 2)
@@ -309,10 +309,10 @@ def test_supernodal_agrees_with_simplicial() raises:
     mats.append(K - matrix("mass0_7x6") * 20.0)
     for ref A in mats:
         var b = probe_vector(A.nrows, 4)
-        var S = SparseLDLT(A, layout=FactorLayout.SIMPLICIAL)
-        var N = SparseLDLT(A, layout=FactorLayout.SUPERNODAL)
-        assert_true(S.layout == FactorLayout.SIMPLICIAL)
-        assert_true(N.layout == FactorLayout.SUPERNODAL)
+        var S = SparseLDLT(A, layout=FactorLayout.simplicial)
+        var N = SparseLDLT(A, layout=FactorLayout.supernodal)
+        assert_true(S.layout == FactorLayout.simplicial)
+        assert_true(N.layout == FactorLayout.supernodal)
         assert_equal(S.num_supernodes(), 0)
         # (a diagonal matrix, the top-degree mass, has one per column)
         assert_true(0 < N.num_supernodes() and N.num_supernodes() <= A.nrows)
@@ -330,16 +330,16 @@ def test_supernodal_agrees_with_simplicial() raises:
             seen[N.perm[k]] = True
     # an exact preconditioner, as the simplicial one
     var A = _laplacian("5x5x5", 1)
-    var C = SparseCholesky(A, layout=FactorLayout.SUPERNODAL)
+    var C = SparseCholesky(A, layout=FactorLayout.supernodal)
     var b = probe_vector(A.nrows, 2)
     var res = cg(A, b, M=C, rtol=1e-12)
     assert_true(res.converged() and res.iterations <= 2)
-    # AUTO: simplicial for a 2D grid's few flops per entry, supernodal
+    # auto: simplicial for a 2D grid's few flops per entry, supernodal
     # for a 3D grid's many
     assert_true(
-        SparseLDLT(_laplacian("8x8", 0)).layout == FactorLayout.SIMPLICIAL
+        SparseLDLT(_laplacian("8x8", 0)).layout == FactorLayout.simplicial
     )
-    assert_true(SparseLDLT(A).layout == FactorLayout.SUPERNODAL)
+    assert_true(SparseLDLT(A).layout == FactorLayout.supernodal)
 
 
 def test_supernodal_regularization_and_errors() raises:
@@ -353,7 +353,7 @@ def test_supernodal_regularization_and_errors() raises:
     var Z = _saddle(M, d1, True)
     with assert_raises(contains="is 0.0; the matrix is singular"):
         _ = SparseLDLT(
-            Z, ordering=FillOrdering.NATURAL, layout=FactorLayout.SUPERNODAL
+            Z, ordering=FillOrdering.natural, layout=FactorLayout.supernodal
         )
     var signs = List[Int]()
     for _ in range(c):
@@ -363,19 +363,19 @@ def test_supernodal_regularization_and_errors() raises:
     var b = probe_vector(m + c, 5)
     var F = SparseLDLT(
         Z,
-        ordering=FillOrdering.NATURAL,
+        ordering=FillOrdering.natural,
         signs=signs^,
         regularization=1e-10,
         refinement_steps=3,
-        layout=FactorLayout.SUPERNODAL,
+        layout=FactorLayout.supernodal,
     )
     assert_true(F.num_regularized > 0)
     assert_true(_residual(Z, F.solve(b), b) < 1e-10)
     # not positive definite
     with assert_raises(contains="not positive definite"):
-        _ = SparseCholesky(Z, layout=FactorLayout.SUPERNODAL)
+        _ = SparseCholesky(Z, layout=FactorLayout.supernodal)
     # the empty matrix
-    var E = SparseLDLT(CSRMatrix(0, 0), layout=FactorLayout.SUPERNODAL)
+    var E = SparseLDLT(CSRMatrix(0, 0), layout=FactorLayout.supernodal)
     assert_equal(E.solve(real_vector(0)).size, 0)
 
 
@@ -412,7 +412,7 @@ def test_multiple_right_hand_sides() raises:
                 var b = probe_vector(n, UInt64(c + 1))
                 for i in range(n):
                     fset(B, i, c, b.unsafe_get(i))
-            for layout in [FactorLayout.SIMPLICIAL, FactorLayout.SUPERNODAL]:
+            for layout in [FactorLayout.simplicial, FactorLayout.supernodal]:
                 var F = SparseLDLT(A, layout=layout)
                 var X = F.solve(B)
                 assert_equal(X.rows(), n)

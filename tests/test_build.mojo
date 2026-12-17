@@ -48,7 +48,7 @@ def test_laplacian_solves() raises:
     for i in range(n):
         b.unsafe_set(i, h * h)
     var res = cg(A, b, M=jacobi(A), rtol=1e-14)
-    assert_true(res.stop == StopReason.CONVERGED)
+    assert_true(res.stop == StopReason.converged)
     var x_cg = res^.take_x()
     var x_ch = SparseCholesky(A).solve(b)
     for i in range(n):

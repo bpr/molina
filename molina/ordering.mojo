@@ -28,7 +28,7 @@ from std.math import sqrt
 from molina.sparse import CSRMatrix
 
 
-comptime _NONE = -1
+comptime _none = -1
 
 
 @always_inline
@@ -216,12 +216,12 @@ def _post_tree(
     while top > 0:
         var i = stack[top - 1]
         var c = child[i]
-        if c != _NONE:
+        if c != _none:
             var f = c
             while True:
                 top += 1
                 var nf = sibling[f]
-                if nf != _NONE:
+                if nf != _none:
                     f = nf
                 else:
                     break
@@ -231,11 +231,11 @@ def _post_tree(
                 t -= 1
                 stack[t] = f
                 var nf = sibling[f]
-                if nf != _NONE:
+                if nf != _none:
                     f = nf
                 else:
                     break
-            child[i] = _NONE
+            child[i] = _none
         else:
             top -= 1
             order[i] = k
@@ -253,23 +253,23 @@ def _postorder(
     var n = len(order)
     if n == 0:
         return
-    var child = List[Int](length=n, fill=_NONE)
-    var sibling = List[Int](length=n, fill=_NONE)
+    var child = List[Int](length=n, fill=_none)
+    var sibling = List[Int](length=n, fill=_none)
     var stack = List[Int](length=n, fill=0)
     for j in range(n - 1, -1, -1):
         if nv[j] > 0:
             var parent = etree[j]
-            if parent != _NONE:
+            if parent != _none:
                 sibling[j] = child[parent]
                 child[parent] = j
     for i in range(n):
-        if nv[i] > 0 and child[i] != _NONE:
-            var fprev = _NONE
-            var bigfprev = _NONE
-            var bigf = _NONE
-            var maxfrsize = _NONE
+        if nv[i] > 0 and child[i] != _none:
+            var fprev = _none
+            var bigfprev = _none
+            var bigf = _none
+            var maxfrsize = _none
             var f = child[i]
-            while f != _NONE:
+            while f != _none:
                 var frsize = f_size[f]
                 if frsize >= maxfrsize:
                     maxfrsize = frsize
@@ -278,18 +278,18 @@ def _postorder(
                 fprev = f
                 f = sibling[f]
             var fnext = sibling[bigf]
-            if fnext != _NONE:
-                if bigfprev != _NONE:
+            if fnext != _none:
+                if bigfprev != _none:
                     sibling[bigfprev] = fnext
                 else:
                     child[i] = fnext
-                sibling[bigf] = _NONE
+                sibling[bigf] = _none
                 sibling[fprev] = bigf
     for i in range(n):
-        order[i] = _NONE
+        order[i] = _none
     var k = 0
     for i in range(n):
-        if etree[i] == _NONE and nv[i] > 0:
+        if etree[i] == _none and nv[i] > 0:
             k = _post_tree(i, k, child, sibling, order, stack)
 
 
@@ -313,7 +313,7 @@ def _amd_2(
     var mindeg = 0
     var lemax = 0
     var nel = 0
-    var me = _NONE
+    var me = _none
     var dense: Int
     if alpha < 0:
         dense = n - 2
@@ -327,29 +327,29 @@ def _amd_2(
     var wbig = Int.MAX - n
     var wflg = 0
     var ndense = 0
-    var head = List[Int](length=n, fill=_NONE)
-    var degree = List[Int](length=n, fill=_NONE)
+    var head = List[Int](length=n, fill=_none)
+    var degree = List[Int](length=n, fill=_none)
     for i in range(n):
-        last[i] = _NONE
-        next[i] = _NONE
+        last[i] = _none
+        next[i] = _none
         degree[i] = lens[i]
     for i in range(n):
         var deg = degree[i]
         if deg == 0 and not last_rows[i]:
             elen[i] = _flip(1)
             nel += 1
-            pe[i] = _NONE
+            pe[i] = _none
             w[i] = 0
         elif deg > dense or last_rows[i]:
             # dense, or a zero diagonal: eliminated last, after the rest
             ndense += 1
             nv[i] = 0
-            elen[i] = _NONE
-            pe[i] = _NONE
+            elen[i] = _none
+            pe[i] = _none
             nel += 1
         else:
             var inext = head[deg]
-            if inext != _NONE:
+            if inext != _none:
                 last[inext] = i
             next[i] = inext
             head[deg] = i
@@ -357,13 +357,13 @@ def _amd_2(
         var deg = mindeg
         while deg < n:
             me = head[deg]
-            if me != _NONE:
+            if me != _none:
                 break
             deg += 1
         mindeg = deg
         var inext = next[me]
-        if inext != _NONE:
-            last[inext] = _NONE
+        if inext != _none:
+            last[inext] = _none
         head[deg] = inext
         var elenme = elen[me]
         var nvpiv = nv[me]
@@ -385,9 +385,9 @@ def _amd_2(
                     iw[pme2] = i
                     var ilast = last[i]
                     var inx = next[i]
-                    if inx != _NONE:
+                    if inx != _none:
                         last[inx] = ilast
-                    if ilast != _NONE:
+                    if ilast != _none:
                         next[ilast] = inx
                     else:
                         head[degree[i]] = inx
@@ -418,11 +418,11 @@ def _amd_2(
                             pe[me] = p
                             lens[me] -= knt1
                             if lens[me] == 0:
-                                pe[me] = _NONE
+                                pe[me] = _none
                             pe[e] = pj
                             lens[e] = ln - knt2
                             if lens[e] == 0:
-                                pe[e] = _NONE
+                                pe[e] = _none
                             for j in range(n):
                                 var pn = pe[j]
                                 if pn >= 0:
@@ -458,9 +458,9 @@ def _amd_2(
                         pfree += 1
                         var ilast = last[i]
                         var inx = next[i]
-                        if inx != _NONE:
+                        if inx != _none:
                             last[inx] = ilast
-                        if ilast != _NONE:
+                        if ilast != _none:
                             next[ilast] = inx
                         else:
                             head[degree[i]] = inx
@@ -538,7 +538,7 @@ def _amd_2(
                 nvpiv += nvi
                 nel += nvi
                 nv[i] = 0
-                elen[i] = _NONE
+                elen[i] = _none
             else:
                 degree[i] = min(degree[i], deg)
                 iw[pn] = iw[p3]
@@ -547,7 +547,7 @@ def _amd_2(
                 lens[i] = pn - p1 + 1
                 hash = hash % n
                 var j = head[hash]
-                if j <= _NONE:
+                if j <= _none:
                     next[i] = _flip(j)
                     head[hash] = _flip(i)
                 else:
@@ -564,22 +564,22 @@ def _amd_2(
             if nv[i] < 0:
                 var hash = last[i]
                 var j = head[hash]
-                if j == _NONE:
-                    i = _NONE
-                elif j < _NONE:
+                if j == _none:
+                    i = _none
+                elif j < _none:
                     i = _flip(j)
-                    head[hash] = _NONE
+                    head[hash] = _none
                 else:
                     i = last[j]
-                    last[j] = _NONE
-                while i != _NONE and next[i] != _NONE:
+                    last[j] = _none
+                while i != _none and next[i] != _none:
                     var ln = lens[i]
                     var eln = elen[i]
                     for p in range(pe[i] + 1, pe[i] + ln):
                         w[iw[p]] = wflg
                     var jlast = i
                     var jj = next[i]
-                    while jj != _NONE:
+                    while jj != _none:
                         var ok = lens[jj] == ln and elen[jj] == eln
                         if ok:
                             for p in range(pe[jj] + 1, pe[jj] + ln):
@@ -590,7 +590,7 @@ def _amd_2(
                             pe[jj] = _flip(i)
                             nv[i] += nv[jj]
                             nv[jj] = 0
-                            elen[jj] = _NONE
+                            elen[jj] = _none
                             jj = next[jj]
                             next[jlast] = jj
                         else:
@@ -609,10 +609,10 @@ def _amd_2(
                 deg = degree[i] + degme - nvi
                 deg = min(deg, nleft - nvi)
                 var inx = head[deg]
-                if inx != _NONE:
+                if inx != _none:
                     last[inx] = i
                 next[i] = inx
-                last[i] = _NONE
+                last[i] = _none
                 head[deg] = i
                 mindeg = min(mindeg, deg)
                 degree[i] = deg
@@ -621,7 +621,7 @@ def _amd_2(
         nv[me] = nvpiv
         lens[me] = p - pme1
         if lens[me] == 0:
-            pe[me] = _NONE
+            pe[me] = _none
             w[me] = 0
         if elenme != 0:
             pfree = p
@@ -632,7 +632,7 @@ def _amd_2(
     for i in range(n):
         if nv[i] == 0:
             var j = pe[i]
-            if j == _NONE:
+            if j == _none:
                 continue
             while nv[j] == 0:
                 j = pe[j]
@@ -644,23 +644,23 @@ def _amd_2(
                 j = jnext
     _postorder(w, pe, nv, elen)
     for i in range(n):
-        head[i] = _NONE
-        next[i] = _NONE
+        head[i] = _none
+        next[i] = _none
     for e in range(n):
         var k = w[e]
-        if k != _NONE:
+        if k != _none:
             head[k] = e
     nel = 0
     for k in range(n):
         var e = head[k]
-        if e == _NONE:
+        if e == _none:
             break
         next[e] = nel
         nel += nv[e]
     for i in range(n):
         if nv[i] == 0:
             var e = pe[i]
-            if e != _NONE:
+            if e != _none:
                 next[i] = next[e]
                 next[e] += 1
             else:

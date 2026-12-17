@@ -29,7 +29,7 @@ from molina.utils import (
 )
 
 
-comptime PARALLEL_NNZ = 1_000_000
+comptime parallel_nnz = 1_000_000
 """Stored entries from which `CSRMatrix.matvec_into` runs in parallel
 (about 0.3 ms serially; below it, starting the threads costs more)."""
 
@@ -790,7 +790,7 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
         """The matrix-vector product `self @ x`, written into `y`.
 
         Iterative solvers call this once per iteration with the same `y`,
-        so nothing is allocated. Matrices with at least `PARALLEL_NNZ`
+        so nothing is allocated. Matrices with at least `parallel_nnz`
         stored entries are multiplied in parallel, by blocks of rows; the
         sums are the same as serially.
 
@@ -809,7 +809,7 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
         var xp = x.unsafe_ptr()
         var yp = y.unsafe_ptr()
 
-        if self.nnz() >= PARALLEL_NNZ:
+        if self.nnz() >= parallel_nnz:
             self._matvec_parallel(x, y)
             return
         for i in range(self.nrows):

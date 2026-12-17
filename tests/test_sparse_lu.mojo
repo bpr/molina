@@ -117,7 +117,7 @@ def test_lu_solves_non_symmetric_systems() raises:
     # (c = 3: not diagonally dominant, so pivoting happens)
     for c in [0.5, 3.0]:
         var A = _convection_diffusion(20, c)
-        for ordering in [FillOrdering.AMD, FillOrdering.NATURAL]:
+        for ordering in [FillOrdering.amd, FillOrdering.natural]:
             for threshold in [0.1, 1.0]:
                 for steps in [0, 1]:
                     var F = SparseLU(
@@ -153,14 +153,14 @@ def test_lu_pivots_rows() raises:
     var T = _from_rows(2, [1e-20, 1.0, 1.0, 1.0])
     var F1 = SparseLU(
         T,
-        ordering=FillOrdering.NATURAL,
+        ordering=FillOrdering.natural,
         pivot_threshold=1.0,
         refinement_steps=0,
     )
     assert_equal(F1.row_perm[0], 1)
     var F2 = SparseLU(
         T,
-        ordering=FillOrdering.NATURAL,
+        ordering=FillOrdering.natural,
         pivot_threshold=0.1,
         refinement_steps=0,
     )
@@ -214,7 +214,7 @@ def test_lu_agrees_with_dense_and_ldlt() raises:
     var A = CSRMatrix.from_coo(n, n, rows, cols, vals)
     var b = probe_vector(n, 5)
     var x_dense = spsolve(A, b)
-    var x_lu = spsolve(A, b, method=DirectMethod.SPARSE_LU)
+    var x_lu = spsolve(A, b, method=DirectMethod.sparse_lu)
     assert_true(_max_diff(x_dense, x_lu) < 1e-14)
     var K = matrix("hodge0_8x8")
     var bk = probe_vector(K.nrows, 2)

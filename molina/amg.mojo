@@ -44,11 +44,11 @@ struct Relaxation(Equatable, ImplicitlyCopyable, Writable):
 
     var _code: UInt8
 
-    comptime CHEBYSHEV = Relaxation(0)
+    comptime chebyshev = Relaxation(0)
     """Chebyshev polynomial in `D^-1 A` on `[0.1, 1.1] lambda_max` (PETSc's
     choice): no sweep order, so parallel like a matrix product, and the
     same polynomial before and after keeps the cycle symmetric."""
-    comptime GAUSS_SEIDEL = Relaxation(1)
+    comptime gauss_seidel = Relaxation(1)
     """Forward Gauss-Seidel before the coarse correction, backward after:
     symmetric, strong, serial."""
 
@@ -77,7 +77,7 @@ struct Relaxation(Equatable, ImplicitlyCopyable, Writable):
         Args:
             writer: The destination.
         """
-        if self == Self.CHEBYSHEV:
+        if self == Self.chebyshev:
             writer.write("Chebyshev")
         else:
             writer.write("symmetric Gauss-Seidel")
@@ -99,8 +99,8 @@ struct _Aggregates(Movable):
         self.strong = strong^
 
 
-comptime _UNDEFINED = -1
-comptime _REMOVED = -2
+comptime _undefined = -1
+comptime _removed = -2
 
 
 def _aggregates(A: CSRMatrix, diag: RealArray, eps: Float64) -> _Aggregates:
@@ -118,16 +118,16 @@ def _aggregates(A: CSRMatrix, diag: RealArray, eps: Float64) -> _Aggregates:
             var c = A.indices[t]
             var v = A.data[t]
             strong[t] = c != i and eps_dia_i * diag.unsafe_get(c) < v * v
-    var id = List[Int](length=n, fill=_REMOVED)
+    var id = List[Int](length=n, fill=_removed)
     for i in range(n):
         for t in range(A.indptr[i], A.indptr[i + 1]):
             if strong[t]:
-                id[i] = _UNDEFINED
+                id[i] = _undefined
                 break
     var count = 0
     var neib = List[Int]()
     for i in range(n):
-        if id[i] != _UNDEFINED:
+        if id[i] != _undefined:
             continue
         var cur = count
         count += 1
@@ -135,13 +135,13 @@ def _aggregates(A: CSRMatrix, diag: RealArray, eps: Float64) -> _Aggregates:
         neib.clear()
         for t in range(A.indptr[i], A.indptr[i + 1]):
             var c = A.indices[t]
-            if strong[t] and id[c] != _REMOVED:
+            if strong[t] and id[c] != _removed:
                 id[c] = cur
                 neib.append(c)
         for c in neib:
             for t in range(A.indptr[c], A.indptr[c + 1]):
                 var cc = A.indices[t]
-                if strong[t] and id[cc] == _UNDEFINED:
+                if strong[t] and id[cc] == _undefined:
                     id[cc] = cur
     # aggregates emptied by later claims are dropped, the rest renumbered
     var used = List[Int](length=count, fill=0)
@@ -300,7 +300,7 @@ struct SmoothedAggregation(Movable, Preconditioner):
         strength: Float64 = 0.08,
         coarse_size: Int = 1000,
         max_levels: Int = 25,
-        relaxation: Relaxation = Relaxation.CHEBYSHEV,
+        relaxation: Relaxation = Relaxation.chebyshev,
         degree: Int = 2,
         sweeps: Int = 1,
     ) raises:
@@ -314,7 +314,7 @@ struct SmoothedAggregation(Movable, Preconditioner):
                 `a_ij^2 > strength^2 a_ii a_jj`.
             coarse_size: Stop coarsening at this many unknowns or fewer.
             max_levels: The most levels, the coarsest included.
-            relaxation: `Relaxation.CHEBYSHEV` or `.GAUSS_SEIDEL`.
+            relaxation: `Relaxation.chebyshev` or `.gauss_seidel`.
             degree: The Chebyshev degree.
             sweeps: Smoother applications before and after each coarse
                 correction.
@@ -497,7 +497,7 @@ struct SmoothedAggregation(Movable, Preconditioner):
     def _smooth(
         self, level: _Level, b: RealArray, mut x: RealArray, pre: Bool
     ) raises:
-        if self.relaxation == Relaxation.GAUSS_SEIDEL:
+        if self.relaxation == Relaxation.gauss_seidel:
             _gauss_seidel(level.A, level.dinv, b, x, forward=pre)
         else:
             _chebyshev(level.A, level.dinv, level.lam, b, x, self.degree)

@@ -106,7 +106,7 @@ def max_threads(*, memory_bound: Bool = False) -> Int:
     return cores
 
 
-comptime _SCRATCH_PAD_BYTES = 128
+comptime _scratch_pad_bytes = 128
 """Unused bytes after a chunk's scratch list: a cache line, and the
 second line Intel's spatial prefetcher fetches with it."""
 
@@ -129,7 +129,7 @@ def chunk_scratch[T: Copyable](length: Int, fill: T) -> List[T]:
     Returns:
         The list (do not grow it past `length`).
     """
-    var out = List[T](capacity=length + _SCRATCH_PAD_BYTES // size_of[T]() + 1)
+    var out = List[T](capacity=length + _scratch_pad_bytes // size_of[T]() + 1)
     for _ in range(length):
         out.append(fill.copy())
     return out^
@@ -177,33 +177,33 @@ def parallel_ranges[
 # straggler from an earlier loop can run a chunk of the next.
 
 
-comptime _SPIN_NS = 100_000
+comptime _spin_ns = 100_000
 """How long an idle worker polls for the next loop before sleeping."""
-comptime _SYS_FUTEX = 202
+comptime _sys_futex = 202
 """`futex(2)`'s number on x86-64 Linux."""
-comptime _FUTEX_WAIT_PRIVATE = 128
-comptime _FUTEX_WAKE_PRIVATE = 129
+comptime _futex_wait_private = 128
+comptime _futex_wake_private = 129
 
-comptime _TICKET = 0
+comptime _ticket = 0
 """The loop's generation (high 32 bits, the workers' futex word) and its
 next unclaimed chunk (low 32 bits)."""
-comptime _DONE = 128
+comptime _done = 128
 """Chunks of the current loop finished."""
-comptime _SLEEPERS = 256
+comptime _sleepers = 256
 """Workers in (or about to enter) `futex_wait`."""
-comptime _BUSY = 264
+comptime _busy = 264
 """1 while a loop runs; a loop started meanwhile runs serially."""
-comptime _WORKERS = 272
+comptime _workers = 272
 """Threads started."""
-comptime _STOP = 280
+comptime _stop = 280
 """1 once the process is exiting: workers return."""
-comptime _ENTRY = 384
+comptime _entry = 384
 """The loop: `_run_chunk[F]`, which runs chunk `c` of the `_Loop` at
-`_CTX`, and the number of chunks. Written only while the ticket is
+`_ctx`, and the number of chunks. Written only while the ticket is
 closed."""
-comptime _CTX = 392
-comptime _CHUNKS = 400
-comptime _TIDS = 512
+comptime _ctx = 392
+comptime _chunks = 400
+comptime _tids = 512
 """The workers' thread ids, one word each (at most one per logical core)."""
 
 comptime _Entry = def(Int, Int) thin -> None
@@ -215,7 +215,7 @@ def _new_pool() -> _Handle:
     """The pool's shared words, zeroed: the hot words on cache lines (and
     prefetched pairs) of their own, then room for a thread id per logical
     core."""
-    var bytes = _TIDS + 8 * num_logical_cores()
+    var bytes = _tids + 8 * num_logical_cores()
     var addr = external_call["aligned_alloc", Int](128, bytes)
     _ = external_call["memset", Int](addr, 0, bytes)
     return _at[NoneType](addr).unsafe_origin_cast[MutUntrackedOrigin]()
@@ -227,14 +227,14 @@ def _stop_pool(pool: _Handle):
     if not pool:
         return
     var p = Int(pool.value())
-    Atomic[Int].store(_at[Int](p + _STOP), 1)
-    var t = _at[UInt64](p + _TICKET)
+    Atomic[Int].store(_at[Int](p + _stop), 1)
+    var t = _at[UInt64](p + _ticket)
     var gen = ((Atomic[UInt64].load(t) >> 32) + 1) & 0xFFFFFFFF
     Atomic[UInt64].store(t, gen << 32)
-    _futex(p + _TICKET + 4, _FUTEX_WAKE_PRIVATE, Int(Int32.MAX))
-    for w in range(_at[Int](p + _WORKERS)[]):
+    _futex(p + _ticket + 4, _futex_wake_private, Int(Int32.MAX))
+    for w in range(_at[Int](p + _workers)[]):
         _ = external_call["pthread_join", Int32](
-            _at[UInt64](p + _TIDS + 8 * w)[], Int(0)
+            _at[UInt64](p + _tids + 8 * w)[], Int(0)
         )
     external_call["free", NoneType](p)
 
@@ -258,40 +258,40 @@ def _pause():
 
 
 def _futex(addr: Int, op: Int, val: Int):
-    _ = external_call["syscall", Int](_SYS_FUTEX, addr, op, val, 0, 0, 0)
+    _ = external_call["syscall", Int](_sys_futex, addr, op, val, 0, 0, 0)
 
 
 def _claim_and_run(p: Int, gen: UInt64):
     """Run chunks of loop `gen` until none is left unclaimed (or a later
     loop has started)."""
-    var t = _at[UInt64](p + _TICKET)
+    var t = _at[UInt64](p + _ticket)
     while True:
         var cur = Atomic[UInt64].load(t)
         if cur >> 32 != gen:
             return
-        var entry = _at[_Entry](p + _ENTRY)[]
-        var ctx = _at[Int](p + _CTX)[]
+        var entry = _at[_Entry](p + _entry)[]
+        var ctx = _at[Int](p + _ctx)[]
         var c = Int(cur & 0xFFFFFFFF)
-        if c >= _at[Int](p + _CHUNKS)[]:
+        if c >= _at[Int](p + _chunks)[]:
             return
         if Atomic[UInt64].compare_exchange(t, cur, cur + 1):
             entry(ctx, c)
-            _ = Atomic[Int].fetch_add(_at[Int](p + _DONE), 1)
+            _ = Atomic[Int].fetch_add(_at[Int](p + _done), 1)
 
 
 def _worker(p: Int) abi("C") -> Int:
     """A worker thread: wait for a loop (polling, then asleep on the
     futex), claim its chunks, repeat; return once the pool stops."""
-    var t = _at[UInt64](p + _TICKET)
-    var stop = _at[Int](p + _STOP)
-    var sleepers = _at[Int](p + _SLEEPERS)
+    var t = _at[UInt64](p + _ticket)
+    var stop = _at[Int](p + _stop)
+    var sleepers = _at[Int](p + _sleepers)
     var seen = UInt64.MAX  # no generation: join the loop that started us
     while True:
         var start = perf_counter_ns()
         while (
             Atomic[UInt64].load(t) >> 32 == seen and Atomic[Int].load(stop) == 0
         ):
-            if perf_counter_ns() - start < _SPIN_NS:
+            if perf_counter_ns() - start < _spin_ns:
                 for _ in range(16):
                     _pause()
                 continue
@@ -300,7 +300,7 @@ def _worker(p: Int) abi("C") -> Int:
                 Atomic[UInt64].load(t) >> 32 == seen
                 and Atomic[Int].load(stop) == 0
             ):
-                _futex(p + _TICKET + 4, _FUTEX_WAIT_PRIVATE, Int(seen))
+                _futex(p + _ticket + 4, _futex_wait_private, Int(seen))
             _ = Atomic[Int].fetch_add(sleepers, -1)
         if Atomic[Int].load(stop) != 0:
             return 0
@@ -330,16 +330,16 @@ def _run_chunks[F: def(Int, Int, Int) -> None](n: Int, chunks: Int, body: F):
     `0..n` on the pool, the calling thread included."""
     var p = _pool()
     var idle = 0
-    if p == 0 or not Atomic[Int].compare_exchange(_at[Int](p + _BUSY), idle, 1):
+    if p == 0 or not Atomic[Int].compare_exchange(_at[Int](p + _busy), idle, 1):
         for c in range(chunks):
             body(c, n * c // chunks, n * (c + 1) // chunks)
         return
-    var workers = _at[Int](p + _WORKERS)
+    var workers = _at[Int](p + _workers)
     while workers[] < min(chunks, num_logical_cores()) - 1:
         var entry = _worker
         if (
             external_call["pthread_create", Int32](
-                _at[UInt64](p + _TIDS + 8 * workers[]), Int(0), entry, p
+                _at[UInt64](p + _tids + 8 * workers[]), Int(0), entry, p
             )
             != 0
         ):
@@ -347,19 +347,19 @@ def _run_chunks[F: def(Int, Int, Int) -> None](n: Int, chunks: Int, body: F):
         workers[] += 1
     # Close the last loop to stragglers before rewriting its fields: a
     # claim needs the ticket unchanged since it read them.
-    var t = _at[UInt64](p + _TICKET)
+    var t = _at[UInt64](p + _ticket)
     var gen = Atomic[UInt64].load(t) >> 32
     Atomic[UInt64].store(t, (gen << 32) | 0xFFFFFFFF)
     gen = (gen + 1) & 0xFFFFFFFF
     var loop = _Loop(Int(Pointer(to=body)), n, chunks)
-    _at[_Entry](p + _ENTRY)[] = _run_chunk[F]
-    _at[Int](p + _CTX)[] = Int(Pointer(to=loop))
-    _at[Int](p + _CHUNKS)[] = chunks
-    var done = _at[Int](p + _DONE)
+    _at[_Entry](p + _entry)[] = _run_chunk[F]
+    _at[Int](p + _ctx)[] = Int(Pointer(to=loop))
+    _at[Int](p + _chunks)[] = chunks
+    var done = _at[Int](p + _done)
     done[] = 0
     Atomic[UInt64].store(t, gen << 32)
-    if Atomic[Int].load(_at[Int](p + _SLEEPERS)) > 0:
-        _futex(p + _TICKET + 4, _FUTEX_WAKE_PRIVATE, Int(Int32.MAX))
+    if Atomic[Int].load(_at[Int](p + _sleepers)) > 0:
+        _futex(p + _ticket + 4, _futex_wake_private, Int(Int32.MAX))
     _claim_and_run(p, gen)
     var spins = 0
     while Atomic[Int].load(done) < chunks:
@@ -368,4 +368,4 @@ def _run_chunks[F: def(Int, Int, Int) -> None](n: Int, chunks: Int, body: F):
         if spins % 4096 == 0:
             _ = external_call["sched_yield", Int32]()
     _ = loop^
-    Atomic[Int].store(_at[Int](p + _BUSY), 0)
+    Atomic[Int].store(_at[Int](p + _busy), 0)

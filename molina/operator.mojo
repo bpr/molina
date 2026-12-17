@@ -69,7 +69,7 @@ trait Preconditioner(LinearOperator):
 
     Conforming is a promise the solvers rely on: CG and MINRES build
     their iterates in the inner product the preconditioner defines. A
-    solver still stops with `StopReason.BREAKDOWN` if `r^T M r` comes out
+    solver still stops with `StopReason.breakdown` if `r^T M r` comes out
     negative, which an indefinite preconditioner shows sooner or later.
     """
 

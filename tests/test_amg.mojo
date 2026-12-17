@@ -107,7 +107,7 @@ def test_matches_amgcl() raises:
 def test_iterations_do_not_grow_with_the_mesh() raises:
     # the Dirichlet P1 Laplacian: Jacobi-CG's iterations double with each
     # refinement, AMG-CG's stay put, with either smoother
-    for relax in [Relaxation.CHEBYSHEV, Relaxation.GAUSS_SEIDEL]:
+    for relax in [Relaxation.chebyshev, Relaxation.gauss_seidel]:
         var counts = List[Int]()
         for cells in [16, 32, 64]:
             var K = _dirichlet_laplacian(String(cells, "x", cells))
@@ -134,7 +134,7 @@ def test_iterations_do_not_grow_with_the_mesh() raises:
 def test_cycle_is_symmetric_positive_definite() raises:
     # x^T B y = y^T B x and x^T B x > 0: what cg needs of a preconditioner
     var K = _dirichlet_laplacian("30x30")
-    for relax in [Relaxation.CHEBYSHEV, Relaxation.GAUSS_SEIDEL]:
+    for relax in [Relaxation.chebyshev, Relaxation.gauss_seidel]:
         var amg = SmoothedAggregation(K, relaxation=relax, coarse_size=40)
         var x = probe_vector(K.nrows, 1)
         var y = probe_vector(K.nrows, 2)

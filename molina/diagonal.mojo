@@ -30,7 +30,7 @@ struct DiagonalOperator(Copyable, Movable, Preconditioner, Sized, Writable):
 
     It is a `Preconditioner` for `cg` and `minres` when its entries are
     positive, as for `jacobi(A)` or an inverse Hodge star on a
-    well-centered mesh; the solvers stop with `StopReason.BREAKDOWN` when
+    well-centered mesh; the solvers stop with `StopReason.breakdown` when
     a negative entry shows.
     """
 

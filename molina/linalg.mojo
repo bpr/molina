@@ -64,11 +64,11 @@ struct StopReason(Equatable, ImplicitlyCopyable, Writable):
 
     var _code: UInt8
 
-    comptime CONVERGED = StopReason(0)
+    comptime converged = StopReason(0)
     """The stopping test passed."""
-    comptime MAX_ITER = StopReason(1)
+    comptime max_iter = StopReason(1)
     """The iteration limit was reached first."""
-    comptime BREAKDOWN = StopReason(2)
+    comptime breakdown = StopReason(2)
     """The iteration could not continue: `cg` found `p^T A p <= 0`, so `A`
     is not positive semidefinite on the Krylov space, or either solver
     found `r^T M r < 0`, so the preconditioner is not positive definite
@@ -99,9 +99,9 @@ struct StopReason(Equatable, ImplicitlyCopyable, Writable):
         Args:
             writer: The destination.
         """
-        if self == Self.CONVERGED:
+        if self == Self.converged:
             writer.write("converged")
-        elif self == Self.MAX_ITER:
+        elif self == Self.max_iter:
             writer.write("iteration limit reached")
         else:
             writer.write("breakdown")
@@ -111,21 +111,21 @@ struct DirectMethod(Equatable, ImplicitlyCopyable, Writable):
     """How `spsolve` factors its matrix.
 
     ```mojo
-    var x = spsolve(A, b, method=DirectMethod.SPARSE_LDLT)
+    var x = spsolve(A, b, method=DirectMethod.sparse_ldlt)
     ```
     """
 
     var _code: UInt8
 
-    comptime DENSE_LU = DirectMethod(0)
+    comptime dense_lu = DirectMethod(0)
     """A dense copy with partial pivoting: any non-singular matrix, but
     `O(n^2)` memory and `O(n^3)` work (a few thousand unknowns)."""
-    comptime SPARSE_LDLT = DirectMethod(1)
+    comptime sparse_ldlt = DirectMethod(1)
     """`SparseLDLT` with the AMD ordering: symmetric matrices only (both
     triangles stored), no pivoting. Saddle points factor because their
     zero-diagonal rows are ordered last; see the guide's Sparse direct
     page."""
-    comptime SPARSE_LU = DirectMethod(2)
+    comptime sparse_lu = DirectMethod(2)
     """`SparseLU` with the AMD ordering of `A + A^T` and threshold partial
     pivoting: any non-singular matrix, sparsely."""
 
@@ -154,9 +154,9 @@ struct DirectMethod(Equatable, ImplicitlyCopyable, Writable):
         Args:
             writer: The destination.
         """
-        if self == Self.DENSE_LU:
+        if self == Self.dense_lu:
             writer.write("dense LU")
-        elif self == Self.SPARSE_LDLT:
+        elif self == Self.sparse_ldlt:
             writer.write("sparse LDL^T")
         else:
             writer.write("sparse LU")
@@ -222,9 +222,9 @@ struct SolveResult[X: Movable & Deinitable = RealArray](Movable):
         """Whether the stopping test passed.
 
         Returns:
-            `stop == StopReason.CONVERGED`.
+            `stop == StopReason.converged`.
         """
-        return self.stop == StopReason.CONVERGED
+        return self.stop == StopReason.converged
 
     def take_x(deinit self) -> Self.X:
         """The solution, moved out of the result.
@@ -470,7 +470,7 @@ def cg[
     kernels) converge to a solution; pass their kernel as `nullspace` to
     get the solution of least norm whatever `b` and `x0`. The iteration
     starts from `x0` (zero by default) and stops early with
-    `StopReason.BREAKDOWN` if `p^T A p` is not positive (or is NaN).
+    `StopReason.breakdown` if `p^T A p` is not positive (or is NaN).
 
     Parameters:
         Op: The operator type: `CSRMatrix`, `DiagonalOperator`, a typed
@@ -566,7 +566,7 @@ def cg[
             restricted to the complement of `nullspace`.
 
     Returns:
-        The solution with why it stopped (`StopReason.BREAKDOWN` also when
+        The solution with why it stopped (`StopReason.breakdown` also when
         `r^T M r < 0`), the iteration count, the residual norm, and with
         `ritz` the Ritz values.
 
@@ -596,13 +596,13 @@ def cg[
     var betas = List[Float64]()
     if bnorm == 0:  # x = 0 solves it, whatever x0 (as SciPy's cg)
         return _cg_result(
-            real_vector(n), StopReason.CONVERGED, 0, 0, ritz, alphas, betas
+            real_vector(n), StopReason.converged, 0, 0, ritz, alphas, betas
         )
     var tol = max(rtol * bnorm, atol)
     var rnorm = norm2(r) if x0 else bnorm
     if rnorm <= tol:
         return _cg_result(
-            x^, StopReason.CONVERGED, 0, rnorm, ritz, alphas, betas
+            x^, StopReason.converged, 0, rnorm, ritz, alphas, betas
         )
     var z = real_vector(n)
     M.apply_into(r, z)
@@ -611,7 +611,7 @@ def cg[
     var rz = dot(r, z)
     if not rz > 0:  # an indefinite preconditioner, or NaN
         return _cg_result(
-            x^, StopReason.BREAKDOWN, 0, rnorm, ritz, alphas, betas
+            x^, StopReason.breakdown, 0, rnorm, ritz, alphas, betas
         )
     var p = z.copy()
     var Ap = real_vector(n)
@@ -622,7 +622,7 @@ def cg[
         var pAp = dot(p, Ap)
         if not pAp > 0:  # also NaN, from a NaN or infinite entry
             return _cg_result(
-                x^, StopReason.BREAKDOWN, it, rnorm, ritz, alphas, betas
+                x^, StopReason.breakdown, it, rnorm, ritz, alphas, betas
             )
         var alpha = rz / pAp
         if ritz:
@@ -632,7 +632,7 @@ def cg[
         rnorm = norm2(r)
         if rnorm <= tol:
             return _cg_result(
-                x^, StopReason.CONVERGED, it, rnorm, ritz, alphas, betas
+                x^, StopReason.converged, it, rnorm, ritz, alphas, betas
             )
         M.apply_into(r, z)
         if nullspace:
@@ -640,13 +640,13 @@ def cg[
         var rz_new = dot(r, z)
         if not rz_new > 0:
             return _cg_result(
-                x^, StopReason.BREAKDOWN, it, rnorm, ritz, alphas, betas
+                x^, StopReason.breakdown, it, rnorm, ritz, alphas, betas
             )
         if ritz:
             betas.append(rz_new / rz)
         _xpby(z, rz_new / rz, p)
         rz = rz_new
-    return _cg_result(x^, StopReason.MAX_ITER, it, rnorm, ritz, alphas, betas)
+    return _cg_result(x^, StopReason.max_iter, it, rnorm, ritz, alphas, betas)
 
 
 def _cg_result(
@@ -790,7 +790,7 @@ def minres[
             restricted to the complement of `nullspace`.
 
     Returns:
-        The solution with why it stopped (`StopReason.BREAKDOWN` when
+        The solution with why it stopped (`StopReason.breakdown` when
         `r^T M r < 0`), the iteration count, the residual norm, and with
         `ritz` the Ritz values.
 
@@ -819,7 +819,7 @@ def minres[
     var betas = List[Float64]()
     if norm2(rhs) == 0:  # x = 0 solves it, whatever x0
         return _minres_result(
-            real_vector(n), StopReason.CONVERGED, 0, 0, ritz, alfas, betas
+            real_vector(n), StopReason.converged, 0, 0, ritz, alfas, betas
         )
     # Lanczos vectors: r1, r2 the last two unpreconditioned ones, y = M r2
     var r1 = r0.copy()
@@ -831,7 +831,7 @@ def minres[
     var beta1 = dot(r1, y)
     if not beta1 >= 0:  # an indefinite preconditioner, or NaN
         return _minres_result(
-            x^, StopReason.BREAKDOWN, 0, norm2(r1), ritz, alfas, betas
+            x^, StopReason.breakdown, 0, norm2(r1), ritz, alfas, betas
         )
     beta1 = sqrt(beta1)
     var bnorm = beta1
@@ -843,13 +843,13 @@ def minres[
         var bb = dot(rhs, yb)
         if not bb >= 0:
             return _minres_result(
-                x^, StopReason.BREAKDOWN, 0, norm2(r1), ritz, alfas, betas
+                x^, StopReason.breakdown, 0, norm2(r1), ritz, alfas, betas
             )
         bnorm = sqrt(bb)
     var tol = max(rtol * bnorm, atol)
     if beta1 <= tol:
         return _minres_result(
-            x^, StopReason.CONVERGED, 0, norm2(r1), ritz, alfas, betas
+            x^, StopReason.converged, 0, norm2(r1), ritz, alfas, betas
         )
     var v = real_vector(n)
     var w = real_vector(n)
@@ -862,7 +862,7 @@ def minres[
     var phibar = beta1
     var cs: Float64 = -1
     var sn: Float64 = 0
-    var stop = StopReason.MAX_ITER
+    var stop = StopReason.max_iter
     var it = 0
     while it < limit:
         it += 1
@@ -890,7 +890,7 @@ def minres[
             # next to the Lanczos coefficients so far
             beta = 0
         if not beta >= 0:
-            stop = StopReason.BREAKDOWN
+            stop = StopReason.breakdown
             break
         beta = sqrt(beta)
         if ritz:
@@ -902,7 +902,7 @@ def minres[
         epsln = sn * beta
         dbar = -cs * beta
         # as SciPy's minres, so a singular A cannot divide by zero
-        var gamma = max(sqrt(gbar * gbar + beta * beta), _EPS)
+        var gamma = max(sqrt(gbar * gbar + beta * beta), _eps)
         cs = gbar / gamma
         sn = beta / gamma
         var phi = cs * phibar
@@ -923,7 +923,7 @@ def minres[
             )
         axpy(phi, w, x)
         if phibar <= tol:
-            stop = StopReason.CONVERGED
+            stop = StopReason.converged
             break
         if beta == 0:  # an invariant Krylov space: nothing more to gain
             break
@@ -1075,7 +1075,7 @@ def eigenvalue_range[
         nullspace=nullspace,
         ritz=True,
     )
-    if res.stop == StopReason.BREAKDOWN:
+    if res.stop == StopReason.breakdown:
         raise Error(
             "eigenvalue_range: CG broke down; the preconditioned operator"
             " is not positive definite"
@@ -1262,13 +1262,13 @@ def lsqr(
     var beta = norm2(u)
     var bnorm = beta
     if beta == 0:
-        return SolveResult(x^, StopReason.CONVERGED, 0, 0.0, 0.0)
+        return SolveResult(x^, StopReason.converged, 0, 0.0, 0.0)
     _scale(u, 1.0 / beta)
     var v = At @ u
     var alpha = norm2(v)
     if alpha == 0:
         # b is orthogonal to the range of A: x = 0 is the solution
-        return SolveResult(x^, StopReason.CONVERGED, 0, beta, 0.0)
+        return SolveResult(x^, StopReason.converged, 0, beta, 0.0)
     _scale(v, 1.0 / alpha)
     var w = v.copy()
     var Av = real_vector(m)
@@ -1307,44 +1307,44 @@ def lsqr(
         var test2 = arnorm / (anorm * rnorm) if rnorm > 0 else 0.0
         var rtol = btol + atol * anorm * xnorm / bnorm
         if test1 <= rtol or test2 <= atol or alpha == 0:
-            return SolveResult(x^, StopReason.CONVERGED, it, rnorm, arnorm)
-    return SolveResult(x^, StopReason.MAX_ITER, it, phibar, arnorm)
+            return SolveResult(x^, StopReason.converged, it, rnorm, arnorm)
+    return SolveResult(x^, StopReason.max_iter, it, phibar, arnorm)
 
 
 def spsolve(
     A: CSRMatrix,
     b: RealArray,
     *,
-    method: DirectMethod = DirectMethod.DENSE_LU,
+    method: DirectMethod = DirectMethod.dense_lu,
 ) raises -> RealArray:
     """Solve the square non-singular system `A x = b` directly.
 
     By default factors a dense copy of `A` with partial pivoting, so it
     suits the moderate sizes of the examples (a few thousand unknowns).
-    `method=DirectMethod.SPARSE_LDLT` factors a symmetric `A` sparsely
-    instead (`SparseLDLT`), and `method=DirectMethod.SPARSE_LU` any
+    `method=DirectMethod.sparse_ldlt` factors a symmetric `A` sparsely
+    instead (`SparseLDLT`), and `method=DirectMethod.sparse_lu` any
     `A` (`SparseLU`), for large systems; the solution then agrees with
     the dense one to the conditioning, not bit for bit.
 
     Args:
         A: An `n x n` non-singular matrix.
         b: The length-`n` right-hand side.
-        method: `DirectMethod.DENSE_LU`, `SPARSE_LDLT`, or `SPARSE_LU`.
+        method: `DirectMethod.dense_lu`, `sparse_ldlt`, or `sparse_lu`.
 
     Returns:
         The length-`n` solution `x`.
 
     Raises:
         If `A` is not square, `b` does not have length `n`, or `A` is
-            singular; with `SPARSE_LDLT`, also if `A` is not symmetric or
-            a pivot of its ordering is zero; with `SPARSE_LU`, also if
+            singular; with `sparse_ldlt`, also if `A` is not symmetric or
+            a pivot of its ordering is zero; with `sparse_lu`, also if
             `A` is structurally singular.
     """
     if A.nrows != A.ncols or b.size != A.nrows:
         raise Error("spsolve: dimension mismatch")
-    if method == DirectMethod.SPARSE_LDLT:
+    if method == DirectMethod.sparse_ldlt:
         return SparseLDLT(A).solve(b)
-    if method == DirectMethod.SPARSE_LU:
+    if method == DirectMethod.sparse_lu:
         return SparseLU(A).solve(b)
     return dense.solve(A.todense(), b)
 
@@ -1434,18 +1434,18 @@ def eigh_generalized(K: RealArray, M: DiagonalOperator) raises -> EighResult:
     return eig^
 
 
-comptime _W = 8
+comptime _w = 8
 
-comptime _EPS = 2.220446049250313e-16
+comptime _eps = 2.220446049250313e-16
 """The machine epsilon of `Float64`."""
 
 
 def _scale(mut x: RealArray, s: Float64):
     var n = x.size
     var i = 0
-    while i + _W <= n:
-        x.unsafe_store[_W](i, s * x.unsafe_load[_W](i))
-        i += _W
+    while i + _w <= n:
+        x.unsafe_store[_w](i, s * x.unsafe_load[_w](i))
+        i += _w
     while i < n:
         x.unsafe_set(i, s * x.unsafe_get(i))
         i += 1
@@ -1455,11 +1455,11 @@ def _xpby(x: RealArray, beta: Float64, mut y: RealArray):
     """`y = x + beta * y`, for vectors of equal length."""
     var n = x.size
     var i = 0
-    while i + _W <= n:
-        y.unsafe_store[_W](
-            i, x.unsafe_load[_W](i) + beta * y.unsafe_load[_W](i)
+    while i + _w <= n:
+        y.unsafe_store[_w](
+            i, x.unsafe_load[_w](i) + beta * y.unsafe_load[_w](i)
         )
-        i += _W
+        i += _w
     while i < n:
         y.unsafe_set(i, x.unsafe_get(i) + beta * y.unsafe_get(i))
         i += 1
@@ -1506,9 +1506,9 @@ def _backward_transposed(L: RealArray, B: RealArray) raises -> RealArray:
 def _scale_row(mut x: RealArray, start: Int, n: Int, s: Float64):
     """`x[start + t] *= s` for `t < n`."""
     var t = 0
-    while t + _W <= n:
-        x.unsafe_store[_W](start + t, s * x.unsafe_load[_W](start + t))
-        t += _W
+    while t + _w <= n:
+        x.unsafe_store[_w](start + t, s * x.unsafe_load[_w](start + t))
+        t += _w
     while t < n:
         x.unsafe_set(start + t, s * x.unsafe_get(start + t))
         t += 1

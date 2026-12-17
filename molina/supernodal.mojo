@@ -20,7 +20,7 @@
 """
 Supernodal LDL^T (`molina.supernodal`).
 =======================================
-The numeric engine behind `SparseLDLT(A, layout=FactorLayout.SUPERNODAL)`.
+The numeric engine behind `SparseLDLT(A, layout=FactorLayout.supernodal)`.
 Columns of `L` with the same pattern below a dense triangle (a supernode)
 are stored together as one dense column-major block, so the factorization
 and the solves run dense kernels (vector loads, one pass over each block)
@@ -41,10 +41,10 @@ from std.math import isfinite
 
 from molina.parallel import max_threads, parallel_ranges
 
-comptime _NONE = -1
-comptime _W = 8
+comptime _none = -1
+comptime _w = 8
 """SIMD width of the dense kernels (two AVX2 registers, or one AVX-512)."""
-comptime _PANEL = 32
+comptime _panel = 32
 """Columns per panel of a supernode's dense factorization."""
 
 
@@ -65,21 +65,21 @@ def _sub_product(
     column-major (`O[r, c]` at `o[c * o_stride + r]`, `A[r, t]` at
     `a[t * a_stride + r]`), `W` row-major `k x nc`, and `m` rows.
 
-    Register tiles of `_W` rows by 4 columns: per step of `t`, one vector
+    Register tiles of `_w` rows by 4 columns: per step of `t`, one vector
     load of `A` and four fused multiply-adds. Each entry is the same
     chain of fused multiply-adds, in `t` order, whatever the tiling, so a
     block computed in pieces of rows has the same bits."""
-    comptime V = SIMD[DType.float64, _W]
+    comptime V = SIMD[DType.float64, _w]
     var c0 = 0
     while c0 + 4 <= nc:
         var r0 = max(c0 - top, 0)
-        while r0 + _W <= m:
+        while r0 + _w <= m:
             var acc0 = V(0)
             var acc1 = V(0)
             var acc2 = V(0)
             var acc3 = V(0)
             for t in range(k):
-                var av = a.unsafe_load[width=_W](t * a_stride + r0)
+                var av = a.unsafe_load[width=_w](t * a_stride + r0)
                 var wt = t * nc + c0
                 acc0 = av.fma(V(w[unsafe_offset=wt]), acc0)
                 acc1 = av.fma(V(w[unsafe_offset=wt + 1]), acc1)
@@ -90,19 +90,19 @@ def _sub_product(
             _store_sub(o, (c0 + 1) * o_stride + r0, b - 1, acc1)
             _store_sub(o, (c0 + 2) * o_stride + r0, b - 2, acc2)
             _store_sub(o, (c0 + 3) * o_stride + r0, b - 3, acc3)
-            r0 += _W
+            r0 += _w
         _sub_rows(o, o_stride, a, a_stride, w, k, nc, r0, m, c0, c0 + 4, top)
         c0 += 4
     while c0 < nc:  # the last columns, one at a time
         var r0 = max(c0 - top, 0)
-        while r0 + _W <= m:
+        while r0 + _w <= m:
             var acc = V(0)
             for t in range(k):
-                acc = a.unsafe_load[width=_W](t * a_stride + r0).fma(
+                acc = a.unsafe_load[width=_w](t * a_stride + r0).fma(
                     V(w[unsafe_offset=t * nc + c0]), acc
                 )
             _store_sub(o, c0 * o_stride + r0, r0 + top - c0, acc)
-            r0 += _W
+            r0 += _w
         _sub_rows(o, o_stride, a, a_stride, w, k, nc, r0, m, c0, c0 + 1, top)
         c0 += 1
 
@@ -112,14 +112,14 @@ def _store_sub(
     o: Pointer[mut=True, Float64, ...],
     at: Int,
     below: Int,
-    acc: SIMD[DType.float64, _W],
+    acc: SIMD[DType.float64, _w],
 ):
-    """`o[at:at+_W] -= acc`, skipping the first `-below` entries when the
+    """`o[at:at+_w] -= acc`, skipping the first `-below` entries when the
     tile starts above the diagonal (`below < 0`)."""
     if below >= 0:
-        o.unsafe_store(at, o.unsafe_load[width=_W](at) - acc)
+        o.unsafe_store(at, o.unsafe_load[width=_w](at) - acc)
     else:
-        for i in range(-below, _W):
+        for i in range(-below, _w):
             o[unsafe_offset=at + i] -= acc[i]
 
 
@@ -161,11 +161,11 @@ def _sub_dots(
     nc: Int,
 ):
     """`res[j * mb + c] = sum_r A[r, j] B[r, c]` over the first `deg_v`
-    rows (a multiple of `_W`), `A` and `B` column-major (`A[r, j]` at
+    rows (a multiple of `_w`), `A` and `B` column-major (`A[r, j]` at
     `a[j * a_stride + r]`, `B[r, c]` at `b[c * b_stride + r]`), for `nc`
     columns of `A` and `mb` of `B`.
 
-    Each entry is `_W` lanes of fused multiply-adds down the rows, then
+    Each entry is `_w` lanes of fused multiply-adds down the rows, then
     `reduce_add`, whatever the tiling: tiles of two columns of `A` by two
     of `B` share each load, and the odd ones are done alone."""
     var j = 0
@@ -176,22 +176,22 @@ def _sub_dots(
         while c + 2 <= mb:
             var b0 = b.unsafe_offset(c * b_stride)
             var b1 = b.unsafe_offset((c + 1) * b_stride)
-            comptime V = SIMD[DType.float64, _W]
+            comptime V = SIMD[DType.float64, _w]
             var s00 = V(0)
             var s01 = V(0)
             var s10 = V(0)
             var s11 = V(0)
             var r = 0
             while r < deg_v:
-                var av0 = a0.unsafe_load[width=_W](r)
-                var av1 = a1.unsafe_load[width=_W](r)
-                var bv0 = b0.unsafe_load[width=_W](r)
-                var bv1 = b1.unsafe_load[width=_W](r)
+                var av0 = a0.unsafe_load[width=_w](r)
+                var av1 = a1.unsafe_load[width=_w](r)
+                var bv0 = b0.unsafe_load[width=_w](r)
+                var bv1 = b1.unsafe_load[width=_w](r)
                 s00 = av0.fma(bv0, s00)
                 s01 = av0.fma(bv1, s01)
                 s10 = av1.fma(bv0, s10)
                 s11 = av1.fma(bv1, s11)
-                r += _W
+                r += _w
             res[unsafe_offset=j * mb + c] = s00.reduce_add()
             res[unsafe_offset=j * mb + c + 1] = s01.reduce_add()
             res[unsafe_offset=(j + 1) * mb + c] = s10.reduce_add()
@@ -223,17 +223,17 @@ def _down_triangle(
     """`yp[s0 + i] -= vp[col + i] xj` for `i` in `lo..nc` by fused
     multiply-adds: a column of a supernode's triangle in the forward
     solve."""
-    comptime V = SIMD[DType.float64, _W]
+    comptime V = SIMD[DType.float64, _w]
     var xv = V(-xj)
     var i = lo
-    while i + _W <= nc:
+    while i + _w <= nc:
         yp.unsafe_store(
             s0 + i,
-            vp.unsafe_load[width=_W](col + i).fma(
-                xv, yp.unsafe_load[width=_W](s0 + i)
+            vp.unsafe_load[width=_w](col + i).fma(
+                xv, yp.unsafe_load[width=_w](s0 + i)
             ),
         )
-        i += _W
+        i += _w
     while i < nc:
         yp[unsafe_offset=s0 + i] = vp[unsafe_offset=col + i].fma(
             -xj, yp[unsafe_offset=s0 + i]
@@ -251,18 +251,18 @@ def _up_triangle(
     nc: Int,
     acc: Float64,
 ) -> Float64:
-    """`acc - sum_i vp[col + i] yp[s0 + i]` over `i` in `lo..nc`: `_W`
+    """`acc - sum_i vp[col + i] yp[s0 + i]` over `i` in `lo..nc`: `_w`
     lanes of fused multiply-adds, reduced and subtracted, then the rest
     one at a time; a column of a supernode's triangle in the backward
     solve."""
-    comptime V = SIMD[DType.float64, _W]
+    comptime V = SIMD[DType.float64, _w]
     var i = lo
     var tv = V(0)
-    while i + _W <= nc:
-        tv = vp.unsafe_load[width=_W](col + i).fma(
-            yp.unsafe_load[width=_W](s0 + i), tv
+    while i + _w <= nc:
+        tv = vp.unsafe_load[width=_w](col + i).fma(
+            yp.unsafe_load[width=_w](s0 + i), tv
         )
-        i += _W
+        i += _w
     var out = acc - tv.reduce_add()
     while i < nc:
         out = vp[unsafe_offset=col + i].fma(-yp[unsafe_offset=s0 + i], out)
@@ -287,11 +287,11 @@ def _down_tiles(
     first `m4` (a multiple of 4) columns `c` of `Y` (`yp[c * n + i]`),
     `y[i] = fma(L[i, j], -x_j, y[i])` for `j` in order, skipped where
     `x_j = wp[j * mb + c]` is 0, the chains `_down_triangle` builds.
-    Register tiles of `_W` rows by 4 columns of `Y` when the block is
+    Register tiles of `_w` rows by 4 columns of `Y` when the block is
     full, one load of `L` per step of `j`; scalars otherwise."""
     if r0 == 0:
         return
-    if r1 - r0 < _W:
+    if r1 - r0 < _w:
         for cy in range(m4):
             var y = yp.unsafe_offset(cy * n)
             for j in range(r0):
@@ -303,20 +303,20 @@ def _down_tiles(
                             -xj, y[unsafe_offset=i]
                         )
         return
-    comptime V = SIMD[DType.float64, _W]
+    comptime V = SIMD[DType.float64, _w]
     var c0 = 0
     while c0 < m4:
         var y0 = yp.unsafe_offset(c0 * n + r0)
         var y1 = y0.unsafe_offset(n)
         var y2 = y1.unsafe_offset(n)
         var y3 = y2.unsafe_offset(n)
-        var acc0 = y0.unsafe_load[width=_W](0)
-        var acc1 = y1.unsafe_load[width=_W](0)
-        var acc2 = y2.unsafe_load[width=_W](0)
-        var acc3 = y3.unsafe_load[width=_W](0)
+        var acc0 = y0.unsafe_load[width=_w](0)
+        var acc1 = y1.unsafe_load[width=_w](0)
+        var acc2 = y2.unsafe_load[width=_w](0)
+        var acc3 = y3.unsafe_load[width=_w](0)
         for j in range(r0):
             # fma(-L, x, y) rounds y - L x, as fma(L, -x, y) does
-            var lv = -vp.unsafe_load[width=_W](base + j * nr + r0)
+            var lv = -vp.unsafe_load[width=_w](base + j * nr + r0)
             var w = j * mb + c0
             var x0 = wp[unsafe_offset=w]
             var x1 = wp[unsafe_offset=w + 1]
@@ -354,7 +354,7 @@ def _up_triangle4(
 ):
     """`_up_triangle` for four columns of `Y` (`yp[c * n + i]`), each
     load of `L` shared: `yp[c * n + j] = _up_triangle(..., acc[c])`."""
-    comptime V = SIMD[DType.float64, _W]
+    comptime V = SIMD[DType.float64, _w]
     var y0 = yp
     var y1 = y0.unsafe_offset(n)
     var y2 = y1.unsafe_offset(n)
@@ -364,13 +364,13 @@ def _up_triangle4(
     var t2 = V(0)
     var t3 = V(0)
     var i = j + 1
-    while i + _W <= nc:
-        var lv = vp.unsafe_load[width=_W](col + i)
-        t0 = lv.fma(y0.unsafe_load[width=_W](i), t0)
-        t1 = lv.fma(y1.unsafe_load[width=_W](i), t1)
-        t2 = lv.fma(y2.unsafe_load[width=_W](i), t2)
-        t3 = lv.fma(y3.unsafe_load[width=_W](i), t3)
-        i += _W
+    while i + _w <= nc:
+        var lv = vp.unsafe_load[width=_w](col + i)
+        t0 = lv.fma(y0.unsafe_load[width=_w](i), t0)
+        t1 = lv.fma(y1.unsafe_load[width=_w](i), t1)
+        t2 = lv.fma(y2.unsafe_load[width=_w](i), t2)
+        t3 = lv.fma(y3.unsafe_load[width=_w](i), t3)
+        i += _w
     var o0 = acc[0] - t0.reduce_add()
     var o1 = acc[1] - t1.reduce_add()
     var o2 = acc[2] - t2.reduce_add()
@@ -393,12 +393,12 @@ def _dot_lanes(
     a: Pointer[Float64, ...], b: Pointer[Float64, ...], deg_v: Int
 ) -> Float64:
     """One entry of `_sub_dots`."""
-    comptime V = SIMD[DType.float64, _W]
+    comptime V = SIMD[DType.float64, _w]
     var s = V(0)
     var r = 0
     while r < deg_v:
-        s = a.unsafe_load[width=_W](r).fma(b.unsafe_load[width=_W](r), s)
-        r += _W
+        s = a.unsafe_load[width=_w](r).fma(b.unsafe_load[width=_w](r), s)
+        r += _w
     return s.reduce_add()
 
 
@@ -417,23 +417,23 @@ def etree_postorder(etree: List[Int]) -> List[Int]:
         `post`: `post[k]` is the `k`-th node visited.
     """
     var n = len(etree)
-    var head = List[Int](length=n, fill=_NONE)
-    var nxt = List[Int](length=n, fill=_NONE)
+    var head = List[Int](length=n, fill=_none)
+    var nxt = List[Int](length=n, fill=_none)
     for j in range(n - 1, -1, -1):  # pushed in reverse: increasing order
         var p = etree[j]
-        if p != _NONE:
+        if p != _none:
             nxt[j] = head[p]
             head[p] = j
     var post = List[Int](capacity=n)
     var stack = List[Int](capacity=n)
     for root in range(n):
-        if etree[root] != _NONE:
+        if etree[root] != _none:
             continue
         stack.append(root)
         while len(stack) > 0:
             var p = stack[len(stack) - 1]
             var c = head[p]
-            if c == _NONE:
+            if c == _none:
                 _ = stack.pop()
                 post.append(p)
             else:
@@ -498,7 +498,7 @@ struct _Supernodal(Movable):
         # parent, its only child, and has j - 1's pattern less j
         var nchild = List[Int](length=n, fill=0)
         for j in range(n):
-            if etree[j] != _NONE:
+            if etree[j] != _none:
                 nchild[etree[j]] += 1
         var sizes = List[Int]()
         for j in range(n):
@@ -513,7 +513,7 @@ struct _Supernodal(Movable):
                 sizes.append(1)
         var ns = len(sizes)
         var col_super = List[Int](length=n, fill=0)
-        var sparent = List[Int](length=ns, fill=_NONE)
+        var sparent = List[Int](length=ns, fill=_none)
         var degree = List[Int](length=ns, fill=0)
         _supernode_tree(sizes, etree, counts, col_super, sparent, degree)
         # -- relaxed amalgamation: in a postorder, a supernode's last child
@@ -543,7 +543,7 @@ struct _Supernodal(Movable):
                     kept.append(sizes[s])
             sizes = kept^
             ns = len(sizes)
-            sparent = List[Int](length=ns, fill=_NONE)
+            sparent = List[Int](length=ns, fill=_none)
             degree = List[Int](length=ns, fill=0)
             _supernode_tree(sizes, etree, counts, col_super, sparent, degree)
         # -- layout
@@ -559,7 +559,7 @@ struct _Supernodal(Movable):
         # is on a path from an entry of row k of C up to k's supernode
         self.rows = List[Int](length=self.row_ptr[ns], fill=0)
         var pos = self.row_ptr.copy()
-        var visited = List[Int](length=ns, fill=_NONE)
+        var visited = List[Int](length=ns, fill=_none)
         for k in range(n):
             visited[col_super[k]] = k
             for t in range(Cp[k], Cp[k + 1]):
@@ -587,7 +587,7 @@ struct _Supernodal(Movable):
         # -- descendants: the supernodes whose patterns meet each one
         var dptr = List[Int](length=ns + 1, fill=0)
         for d in range(ns):
-            var prev = _NONE
+            var prev = _none
             for t in range(self.row_ptr[d], self.row_ptr[d + 1]):
                 var s = col_super[self.rows[t]]
                 if s != prev:
@@ -598,7 +598,7 @@ struct _Supernodal(Movable):
         var desc = List[Int](length=dptr[ns], fill=0)
         var dpos = dptr.copy()
         for d in range(ns):
-            var prev = _NONE
+            var prev = _none
             for t in range(self.row_ptr[d], self.row_ptr[d + 1]):
                 var s = col_super[self.rows[t]]
                 if s != prev:
@@ -648,7 +648,7 @@ struct _Supernodal(Movable):
             True if signs else False,
             regularization,
         )
-        var bad = _NONE
+        var bad = _none
         var bad_d: Float64 = 0
         self.num_regularized = _factor_all(f, sparent, bad, bad_d)
         _ = dptr^  # the frame's pointers are untracked: keep these alive
@@ -657,7 +657,7 @@ struct _Supernodal(Movable):
         _ = Li^
         _ = Lx^
         _ = signs_c^
-        if bad != _NONE:
+        if bad != _none:
             raise Error(
                 String(
                     "SparseLDLT: pivot ",
@@ -718,7 +718,7 @@ struct _Supernodal(Movable):
         var bp = buf.unsafe_ptr()
         var wp = wbuf.unsafe_ptr()
         var Y0 = Y.unsafe_offset(c_lo * n)
-        comptime V = SIMD[DType.float64, _W]
+        comptime V = SIMD[DType.float64, _w]
         for s in range(ns):  # L
             var s0 = self.begin[s]
             var nc = self.begin[s + 1] - s0
@@ -741,14 +741,14 @@ struct _Supernodal(Movable):
                     var c = col + nc
                     var xv = V(xj)
                     var r = 0
-                    while r + _W <= deg:
+                    while r + _w <= deg:
                         bp.unsafe_store(
                             r,
-                            vp.unsafe_load[width=_W](c + r).fma(
-                                xv, bp.unsafe_load[width=_W](r)
+                            vp.unsafe_load[width=_w](c + r).fma(
+                                xv, bp.unsafe_load[width=_w](r)
                             ),
                         )
-                        r += _W
+                        r += _w
                     while r < deg:
                         bp[unsafe_offset=r] = vp[unsafe_offset=c + r].fma(
                             xj, bp[unsafe_offset=r]
@@ -761,13 +761,13 @@ struct _Supernodal(Movable):
                     )
                 continue
             # the triangle, the solved rows going to W = Y[s0:s0+nc, :],
-            # row-major: groups of 4 columns of `Y` by blocks of `_W`
+            # row-major: groups of 4 columns of `Y` by blocks of `_w`
             # rows (the columns of `L` before a block by `_down_tiles`,
             # then the block's own triangle), the others column by column
             var m4 = mb - mb % 4
             var r0 = 0
             while r0 < nc and m4 > 0:
-                var r1 = min(r0 + _W, nc)
+                var r1 = min(r0 + _w, nc)
                 _down_tiles(
                     vp, base, nr, Y0.unsafe_offset(s0), n, wp, mb, m4, r0, r1
                 )
@@ -822,7 +822,7 @@ struct _Supernodal(Movable):
             var deg = self.row_ptr[s + 1] - rp
             var nr = nc + deg
             var base = self.val_ptr[s]
-            var deg_v = deg - deg % _W
+            var deg_v = deg - deg % _w
             self._gather(Y0, n, bp, rp, deg, mb)
             if mb == 1:
                 # one column: each column of `L`'s dot (`_dot_lanes`, as
@@ -921,7 +921,7 @@ def _supernode_tree(
         degree[s] = counts[last] - 1
         first += sizes[s]
         var p = etree[last]
-        sparent[s] = col_super[p] if p != _NONE else _NONE
+        sparent[s] = col_super[p] if p != _none else _none
 
 
 # ===----------------------------------------------------------------------=== #
@@ -931,19 +931,19 @@ def _supernode_tree(
 comptime _IntPtr = Pointer[Int, MutUntrackedOrigin]
 comptime _FloatPtr = Pointer[Float64, MutUntrackedOrigin]
 
-comptime _PARALLEL_WORK = 5.0e6
+comptime _parallel_work = 5.0e6
 """Factorizations of less work (sum of squared column counts, about the
 multiply-adds) run serially: a parallel call costs about 200 µs."""
-comptime _SPLIT_WORK = 2.0e5
+comptime _split_work = 2.0e5
 """A supernode above the subtrees of more work (its own and its updates')
 is split into tasks."""
-comptime _ROWS_WORK = 2.0e5
+comptime _rows_work = 2.0e5
 """A panel splits the rows below its diagonal block into tasks above this
 much work."""
-comptime _ROW_BLOCK = 64
+comptime _row_block = 64
 """Rows per task below a panel's diagonal block."""
-comptime _GRAIN = 4.0
-"""Subtrees are split until the heaviest holds at most `1 / _GRAIN` of a
+comptime _grain = 4.0
+"""Subtrees are split until the heaviest holds at most `1 / _grain` of a
 thread's share of the work they hold."""
 
 
@@ -1233,16 +1233,16 @@ struct _Frame(Copyable, Movable):
 def _axpy(vp: _FloatPtr, cj: Int, cc: Int, lo: Int, hi: Int, w: Float64):
     """`vp[cj + r] -= vp[cc + r] w` for `r` in `lo..hi`, by fused
     multiply-adds."""
-    var wv = SIMD[DType.float64, _W](-w)
+    var wv = SIMD[DType.float64, _w](-w)
     var r = lo
-    while r + _W <= hi:
+    while r + _w <= hi:
         vp.unsafe_store(
             cj + r,
-            vp.unsafe_load[width=_W](cc + r).fma(
-                wv, vp.unsafe_load[width=_W](cj + r)
+            vp.unsafe_load[width=_w](cc + r).fma(
+                wv, vp.unsafe_load[width=_w](cj + r)
             ),
         )
-        r += _W
+        r += _w
     while r < hi:
         vp[unsafe_offset=cj + r] = vp[unsafe_offset=cc + r].fma(
             -w, vp[unsafe_offset=cj + r]
@@ -1264,12 +1264,12 @@ struct _Worker(Movable):
     var bad_d: Float64
 
     def __init__(out self, n: Int):
-        self.g2l = List[Int](length=n, fill=_NONE)
+        self.g2l = List[Int](length=n, fill=_none)
         self.rmap = List[Int]()
         self.tmp = List[Float64]()
         self.coef = List[Float64]()
         self.regularized = 0
-        self.bad = _NONE
+        self.bad = _none
         self.bad_d = 0
 
 
@@ -1283,8 +1283,8 @@ def _factor_supernode(f: _Frame, s: Int, mut w: _Worker) -> Bool:
     f.scatter(s, 0, nc, g)
     for q in range(f.dptr[unsafe_offset=s], f.dptr[unsafe_offset=s + 1]):
         f.update(f.desc[unsafe_offset=q], s, 0, nc, g, w.rmap, w.tmp, w.coef)
-    for j0 in range(0, nc, _PANEL):
-        var j1 = min(j0 + _PANEL, nc)
+    for j0 in range(0, nc, _panel):
+        var j1 = min(j0 + _panel, nc)
         w.coef.resize(j0 * (j1 - j0), 0)
         var cp = _floats(w.coef)
         f.panel_coef(s, j0, j1, cp)
@@ -1295,16 +1295,16 @@ def _factor_supernode(f: _Frame, s: Int, mut w: _Worker) -> Bool:
     return True
 
 
-comptime _SUBTREE = 0
+comptime _subtree = 0
 """Task: factor a whole subtree (`node` its root)."""
-comptime _WHOLE = 1
+comptime _whole = 1
 """Task: factor supernode `node` on one thread."""
-comptime _WINDOW = 2
+comptime _window = 2
 """Task: assemble and update local columns `a..b` of `node`."""
-comptime _DIAG = 3
+comptime _diag = 3
 """Task: factor the diagonal block of the panel `a..b` of `node` (and the
 rows below it when `c` is 1)."""
-comptime _ROWS = 4
+comptime _rows = 4
 """Task: rows `c..d` of the panel `a..b` of `node`, below its diagonal
 block."""
 
@@ -1359,7 +1359,7 @@ struct _Tasks(Movable):
         var size = List[Int](length=ns, fill=1)
         for s in range(ns):  # children come before their parents
             var p = sparent[s]
-            if p != _NONE:
+            if p != _none:
                 W[p] += W[s]
                 size[p] += size[s]
                 self.first[p] = min(self.first[p], self.first[s])
@@ -1368,17 +1368,17 @@ struct _Tasks(Movable):
         for s in range(ns):
             if size[s] != s - self.first[s] + 1:
                 return  # not postordered: serial
-            if sparent[s] == _NONE:
+            if sparent[s] == _none:
                 set.append(s)
                 total += W[s]
         var T = threads
-        if T <= 1 or total < _PARALLEL_WORK:
+        if T <= 1 or total < _parallel_work:
             return
-        var head = List[Int](length=ns, fill=_NONE)
-        var nxt = List[Int](length=ns, fill=_NONE)
+        var head = List[Int](length=ns, fill=_none)
+        var nxt = List[Int](length=ns, fill=_none)
         for s in range(ns - 1, -1, -1):
             var p = sparent[s]
-            if p != _NONE:
+            if p != _none:
                 nxt[s] = head[p]
                 head[p] = s
         # -- subtrees: split the heaviest until it is small
@@ -1389,13 +1389,13 @@ struct _Tasks(Movable):
                 if W[set[i]] > W[set[h]]:
                     h = i
             var r = set[h]
-            if W[r] * _GRAIN * Float64(T) <= in_set or head[r] == _NONE:
+            if W[r] * _grain * Float64(T) <= in_set or head[r] == _none:
                 break
             set[h] = set[len(set) - 1]
             _ = set.pop()
             in_set -= W[r]
             var c = head[r]
-            while c != _NONE:
+            while c != _none:
                 set.append(c)
                 in_set += W[c]
                 c = nxt[c]
@@ -1417,7 +1417,7 @@ struct _Tasks(Movable):
                 in_subtree[s] = True
             exit_lo[r] = len(self.kind)
             exit_hi[r] = exit_lo[r] + 1
-            self._add(_SUBTREE, r, 0, 0, 0, 0)
+            self._add(_subtree, r, 0, 0, 0, 0)
         # -- the supernodes above the subtrees, in order
         var coef_size = 0
         for s in range(ns):
@@ -1426,8 +1426,8 @@ struct _Tasks(Movable):
             var entry_lo = len(self.kind)
             var nc = f.cols(s)
             var nr = f.height(s)
-            if nc == 1 or f.work(s) + f.update_work(s) < _SPLIT_WORK:
-                self._add(_WHOLE, s, 0, 0, 0, 0)
+            if nc == 1 or f.work(s) + f.update_work(s) < _split_work:
+                self._add(_whole, s, 0, 0, 0, 0)
                 exit_lo[s] = entry_lo
                 exit_hi[s] = entry_lo + 1
             else:
@@ -1442,43 +1442,43 @@ struct _Tasks(Movable):
                 for c in range(nc):
                     if p < parts and acc * Float64(parts) >= Float64(p) * area:
                         if c > ca:
-                            self._add(_WINDOW, s, ca, c, 0, 0)
+                            self._add(_window, s, ca, c, 0, 0)
                             ca = c
                         p += 1
                     acc += Float64(nr - c)
-                self._add(_WINDOW, s, ca, nc, 0, 0)
+                self._add(_window, s, ca, nc, 0, 0)
                 # panels: rows below each diagonal block in fixed blocks of
-                # _ROW_BLOCK, so a panel's diagonal task waits only for the
+                # _row_block, so a panel's diagonal task waits only for the
                 # block holding its rows (and the panel before the last,
                 # whose coefficient buffer it reuses)
                 self.coef_at[s] = coef_size
-                coef_size += 2 * nc * _PANEL
-                var nb = (nr + _ROW_BLOCK - 1) // _ROW_BLOCK
-                var last_rows = List[Int](length=nb, fill=_NONE)
-                var prev_diag = _NONE
+                coef_size += 2 * nc * _panel
+                var nb = (nr + _row_block - 1) // _row_block
+                var last_rows = List[Int](length=nb, fill=_none)
+                var prev_diag = _none
                 var rows_lo = 0  # the previous panel's row tasks
                 var rows_hi = 0
                 var older_lo = 0  # the panel's before it
                 var older_hi = 0
-                for j0 in range(0, nc, _PANEL):
-                    var j1 = min(j0 + _PANEL, nc)
+                for j0 in range(0, nc, _panel):
+                    var j1 = min(j0 + _panel, nc)
                     var below = nr - j1
                     var work = Float64(below) * Float64(j1 - j0) * Float64(j1)
-                    var split = below > _ROW_BLOCK and work > _ROWS_WORK
+                    var split = below > _row_block and work > _rows_work
                     var diag = len(self.kind)
-                    self._add(_DIAG, s, j0, j1, 0 if split else 1, 0)
+                    self._add(_diag, s, j0, j1, 0 if split else 1, 0)
                     var preds = List[Int]()
-                    if prev_diag == _NONE:
+                    if prev_diag == _none:
                         for t in range(entry_lo, diag):
                             preds.append(t)
                     else:
                         preds.append(prev_diag)
                     for b in range(nb):
                         var t = last_rows[b]
-                        if t == _NONE:
+                        if t == _none:
                             continue
-                        if not split or (b + 1) * _ROW_BLOCK > j0:
-                            if not split or b * _ROW_BLOCK < j1:
+                        if not split or (b + 1) * _row_block > j0:
+                            if not split or b * _row_block < j1:
                                 preds.append(t)
                     for t in range(older_lo, older_hi):
                         preds.append(t)
@@ -1489,16 +1489,16 @@ struct _Tasks(Movable):
                     older_hi = rows_hi
                     rows_lo = diag + 1
                     for b in range(nb):
-                        var lo = max(b * _ROW_BLOCK, j1)
-                        var hi = min((b + 1) * _ROW_BLOCK, nr)
+                        var lo = max(b * _row_block, j1)
+                        var hi = min((b + 1) * _row_block, nr)
                         if not split or lo >= hi:
-                            last_rows[b] = _NONE
+                            last_rows[b] = _none
                             continue
                         var t = len(self.kind)
-                        self._add(_ROWS, s, j0, j1, lo, hi)
+                        self._add(_rows, s, j0, j1, lo, hi)
                         edges_from.append(diag)
                         edges_to.append(t)
-                        if last_rows[b] != _NONE:
+                        if last_rows[b] != _none:
                             edges_from.append(last_rows[b])
                             edges_to.append(t)
                         last_rows[b] = t
@@ -1513,10 +1513,10 @@ struct _Tasks(Movable):
                 exit_hi[s] = prev_hi
             # every task that finishes a child precedes every entry task
             var c = head[s]
-            while c != _NONE:
+            while c != _none:
                 for t in range(exit_lo[c], exit_hi[c]):
                     for e in range(entry_lo, exit_hi[s]):
-                        if self.kind[e] == _DIAG or self.kind[e] == _ROWS:
+                        if self.kind[e] == _diag or self.kind[e] == _rows:
                             break
                         edges_from.append(t)
                         edges_to.append(e)
@@ -1563,22 +1563,22 @@ def _run_task(
 ) -> Bool:
     """Run one task of `_Tasks` (`cp`: the supernode's panel coefficients).
     Returns False on a failed pivot."""
-    if kind == _SUBTREE:
+    if kind == _subtree:
         for t in range(first[unsafe_offset=s], s + 1):
             if not _factor_supernode(f, t, w):
                 return False
         return True
-    if kind == _WHOLE:
+    if kind == _whole:
         return _factor_supernode(f, s, w)
-    if kind == _WINDOW:
+    if kind == _window:
         var g = _ints(w.g2l)
         f.mark(s, g)
         f.scatter(s, a, b, g)
         for q in range(f.dptr[unsafe_offset=s], f.dptr[unsafe_offset=s + 1]):
             f.update(f.desc[unsafe_offset=q], s, a, b, g, w.rmap, w.tmp, w.coef)
         return True
-    var buf = cp.unsafe_offset(((a // _PANEL) % 2) * f.cols(s) * _PANEL)
-    if kind == _DIAG:
+    var buf = cp.unsafe_offset(((a // _panel) % 2) * f.cols(s) * _panel)
+    if kind == _diag:
         f.panel_coef(s, a, b, buf)
         if not f.factor_diagonal(s, a, b, buf, w):
             return False
@@ -1587,7 +1587,7 @@ def _run_task(
             f.panel_update(s, a, b, b, nr, buf)
             f.panel_eliminate(s, a, b, b, nr)
         return True
-    f.panel_update(s, a, b, c, d, buf)  # _ROWS
+    f.panel_update(s, a, b, c, d, buf)  # _rows
     f.panel_eliminate(s, a, b, c, d)
     return True
 

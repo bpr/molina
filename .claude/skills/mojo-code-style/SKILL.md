@@ -89,10 +89,6 @@ Bazel.
   tuple; an enum-like struct with `comptime` members rather than a Bool
   or String flag; solvers come from the published mathematics or
   permissively licensed code, never GPL code.
-- **`comptime` values are `SCREAMING_SNAKE_CASE`** here (for example in `molina/sparse.mojo`),
-  where the guide now says `snake_case`. Keep the existing convention
-  in new code so a file doesn't mix the two; renaming is a separate
-  change for the user to decide.
 - **The library raises plain `Error`.** No API declares a typed error
   yet. Keep existing APIs as they are, and ask the user before
   introducing a typed error. The typed `assert_raises` overloads can't

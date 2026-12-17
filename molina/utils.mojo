@@ -144,7 +144,7 @@ def fset(mut a: RealArray, i: Int, j: Int, value: Float64):
     a.unsafe_set(i * a.cols() + j, value)
 
 
-comptime _W = 8
+comptime _w = 8
 """SIMD width of the vector kernels: 8 doubles, two AVX2 registers."""
 
 
@@ -159,11 +159,11 @@ def dot(x: RealArray, y: RealArray) -> Float64:
         The sum of `x[i] * y[i]`.
     """
     var n = x.size
-    var acc = SIMD[DType.float64, _W](0)
+    var acc = SIMD[DType.float64, _w](0)
     var i = 0
-    while i + _W <= n:
-        acc += x.unsafe_load[_W](i) * y.unsafe_load[_W](i)
-        i += _W
+    while i + _w <= n:
+        acc += x.unsafe_load[_w](i) * y.unsafe_load[_w](i)
+        i += _w
     var s = acc.reduce_add()
     while i < n:
         s += x.unsafe_get(i) * y.unsafe_get(i)
@@ -193,11 +193,11 @@ def axpy(alpha: Float64, x: RealArray, mut y: RealArray):
     """
     var n = x.size
     var i = 0
-    while i + _W <= n:
-        y.unsafe_store[_W](
-            i, y.unsafe_load[_W](i) + alpha * x.unsafe_load[_W](i)
+    while i + _w <= n:
+        y.unsafe_store[_w](
+            i, y.unsafe_load[_w](i) + alpha * x.unsafe_load[_w](i)
         )
-        i += _W
+        i += _w
     while i < n:
         y.unsafe_set(i, y.unsafe_get(i) + alpha * x.unsafe_get(i))
         i += 1
@@ -219,9 +219,9 @@ def scaled(x: RealArray, alpha: Float64) raises -> RealArray:
     var y = real_vector(x.size)
     var n = x.size
     var i = 0
-    while i + _W <= n:
-        y.unsafe_store[_W](i, alpha * x.unsafe_load[_W](i))
-        i += _W
+    while i + _w <= n:
+        y.unsafe_store[_w](i, alpha * x.unsafe_load[_w](i))
+        i += _w
     while i < n:
         y.unsafe_set(i, alpha * x.unsafe_get(i))
         i += 1

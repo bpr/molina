@@ -92,7 +92,7 @@ struct SparseLU(LinearOperator, Movable):
         out self,
         A: CSRMatrix,
         *,
-        ordering: FillOrdering = FillOrdering.AMD,
+        ordering: FillOrdering = FillOrdering.amd,
         perm: Optional[List[Int]] = None,
         pivot_threshold: Float64 = 0.1,
         refinement_steps: Int = 1,
@@ -101,8 +101,8 @@ struct SparseLU(LinearOperator, Movable):
 
         Args:
             A: An `n x n` matrix.
-            ordering: The fill-reducing column ordering: `AMD` (of the
-                pattern of `A + A^T`) or `NATURAL`.
+            ordering: The fill-reducing column ordering: `amd` (of the
+                pattern of `A + A^T`) or `natural`.
             perm: A column ordering to use instead of `ordering` (column
                 `perm[k]` of `A` is eliminated `k`-th).
             pivot_threshold: In `(0, 1]`: the diagonal entry is the pivot
@@ -129,7 +129,7 @@ struct SparseLU(LinearOperator, Movable):
         self.refinement_steps = refinement_steps
         if perm:
             self.perm = perm.value().copy()
-        elif ordering == FillOrdering.AMD:
+        elif ordering == FillOrdering.amd:
             self.perm = amd_ordering(A)
         else:
             self.perm = List[Int](capacity=n)

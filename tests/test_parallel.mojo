@@ -13,7 +13,7 @@ from std.testing import (
 
 from molina.ordering import amd_ordering
 from molina.parallel import num_chunks, parallel_ranges
-from molina.sparse import CSRMatrix, PARALLEL_NNZ
+from molina.sparse import CSRMatrix, parallel_nnz
 from molina.sparse_ldlt import FactorLayout, SparseLDLT
 from molina.utils import fget, fset, real_array, real_vector
 
@@ -95,7 +95,7 @@ def _grid_laplacian(n: Int) raises -> CSRMatrix:
 
 def test_large_matvec() raises:
     var A = _grid_laplacian(400)
-    assert_true(A.nnz() >= PARALLEL_NNZ)
+    assert_true(A.nnz() >= parallel_nnz)
     var x = real_vector(A.ncols)
     for i in range(x.size):
         x.unsafe_set(i, Float64((i * 7) % 13) - 6.0)
@@ -135,7 +135,7 @@ def _supernodal_values(
         signs=s,
         regularization=1e-10 if len(signs) > 0 else 0.0,
         refinement_steps=0,
-        layout=FactorLayout.SUPERNODAL,
+        layout=FactorLayout.supernodal,
     )
     _ = unsetenv("MOLINA_NUM_THREADS")
     var out = F._super.value().vals.copy()
@@ -202,7 +202,7 @@ def test_parallel_block_solves_match_serial() raises:
     for c in range(m):
         for i in range(n):
             fset(B, i, c, Float64((i * 7 + c * 13) % 11) - 5.0)
-    for layout in [FactorLayout.SIMPLICIAL, FactorLayout.SUPERNODAL]:
+    for layout in [FactorLayout.simplicial, FactorLayout.supernodal]:
         var F = SparseLDLT(A, layout=layout, refinement_steps=2)
         _ = setenv("MOLINA_NUM_THREADS", "1")
         var want = F.solve(B)
@@ -229,7 +229,7 @@ def _supernodal_error(A: CSRMatrix, perm: List[Int], threads: String) -> String:
         _ = setenv("MOLINA_NUM_THREADS", threads)
     var message = String("")
     try:
-        _ = SparseLDLT(A, perm=perm.copy(), layout=FactorLayout.SUPERNODAL)
+        _ = SparseLDLT(A, perm=perm.copy(), layout=FactorLayout.supernodal)
     except e:
         message = String(e)
     _ = unsetenv("MOLINA_NUM_THREADS")

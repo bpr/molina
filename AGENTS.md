@@ -104,7 +104,7 @@ change them together (and say so in the commit message).
   over both, with `M=` keyword-only; the unpreconditioned overloads pass
   `Identity`, which reproduces the old iterates bit for bit. Both raise on
   a non-symmetric operator (`_require_symmetric`, two probe products) and
-  stop with `BREAKDOWN` on `r^T M r < 0`. Keyword options on both:
+  stop with `breakdown` on `r^T M r < 0`. Keyword options on both:
   `x0=` (tolerance stays relative to `||b||`), `nullspace=` (a
   `NullSpace`, orthonormalized by Gram–Schmidt twice and shared behind an
   `ArcPointer`; removed from `b`, `x0`, and every preconditioned residual
@@ -122,7 +122,7 @@ change them together (and say so in the commit message).
   `H` dense, Ritz pairs by `dense.eigh`, accepted at `tol |theta|`).
   `_run` finds the `want` pairs of largest `|theta|` in the complement
   of a locked set; `eigsh` runs it once for `nev`, then repeatedly with
-  the found pairs locked (`_PROBE = 4`) and swaps in anything nearer
+  the found pairs locked (`_probe = 4`) and swaps in anything nearer
   sigma (`_merge`), because single-vector Lanczos misses copies of
   multiple eigenvalues (the icosphere did). `deflate=G` projects every
   vector `M`-orthogonally off `range(G)` with `SparseCholesky(G^T M G)`.
@@ -153,10 +153,10 @@ change them together (and say so in the commit message).
   `SparseCholesky` wraps it
   with no refinement, requires positive pivots, and is a
   `Preconditioner`. Simplicial factors and all solves are serial.
-  `spsolve(..., method=DirectMethod.SPARSE_LDLT)`
+  `spsolve(..., method=DirectMethod.sparse_ldlt)`
   uses it.
-  `layout=FactorLayout.AUTO` goes supernodal above 20 flops per entry
-  of `L` (`_SUPERNODAL_RATIO`, measured break-even; faer uses 40): the
+  `layout=FactorLayout.auto` goes supernodal above 20 flops per entry
+  of `L` (`_supernodal_ratio`, measured break-even; faer uses 40): the
   permutation is relabeled by `etree_postorder` (same fill), and
   `_Supernodal` finds fundamental supernodes, merges each with the
   supernode before it in the postorder under faer's relaxation
@@ -170,11 +170,11 @@ change them together (and say so in the commit message).
   the one kernel: register tiles of 8 rows x 4 columns, lower trapezoid
   (`top` offsets the diagonal for blocks of rows below it). The numeric
   phase is a task list (`_Tasks`) run in one `parallel_ranges` call on
-  the physical cores, above `_PARALLEL_WORK` (5e6 multiply-adds; serial
+  the physical cores, above `_parallel_work` (5e6 multiply-adds; serial
   below): Geist-Ng subtrees (heaviest first), then each supernode above
-  them as one task, or, past `_SPLIT_WORK`, column windows (each applies
+  them as one task, or, past `_split_work`, column windows (each applies
   every descendant's update to its columns), then per panel a diagonal
-  task and `_ROW_BLOCK` (64) row tasks; a panel's diagonal task waits
+  task and `_row_block` (64) row tasks; a panel's diagonal task waits
   only for the row block holding its rows (and the panel two back,
   whose coefficient buffer it reuses). Threads claim tasks from an
   atomic counter in list order and spin on each one's pending count
@@ -202,9 +202,9 @@ change them together (and say so in the commit message).
   all the block's columns (`_gather`, deg x mb by columns) and multiplies
   as matrices: `_sub_product` (the factor's kernel, `W` = the
   supernode's solved rows, row-major) going down, `_sub_dots` (2 x 2
-  tiles of `L` columns by `Y` columns, `_W` lanes then `reduce_add`,
+  tiles of `L` columns by `Y` columns, `_w` lanes then `reduce_add`,
   odd ones by `_dot_lanes`) going up. The triangles take groups of 4
-  columns of `Y`: down by blocks of `_W` rows, the columns of `L`
+  columns of `Y`: down by blocks of `_w` rows, the columns of `L`
   before a block by `_down_tiles` (8 x 4 register tiles starting from
   `Y`, a zero `x_j` skipped per column as the single solve skips it),
   then the block's own triangle; up by `_up_triangle4` (one load of `L`
@@ -216,7 +216,7 @@ change them together (and say so in the commit message).
   its own loops with the same chains, built column by column of `L`
   (`_down_triangle`, `_up_triangle`, `_dot_lanes`) without `W` or
   `_sub_product`: through the matrix kernels a single solve was 20-28%
-  slower. Above `_PARALLEL_SOLVE_WORK`
+  slower. Above `_parallel_solve_work`
   ((stored + steps (stored + nnz A)) x m = 4e6) the blocks go to the
   physical cores in one `parallel_ranges` call. 30^3, m = 64, no
   refinement (i7-10875H): 915 ms as single solves, 304 ms one thread,
@@ -251,7 +251,7 @@ change them together (and say so in the commit message).
   are solved column by column. Simplicial and serial only: on a 200^2
   convection-diffusion grid (40k unknowns, i7-10875H) the factor takes
   260 ms against the supernodal LDL^T's 35 ms of the symmetric part.
-  `spsolve(..., method=DirectMethod.SPARSE_LU)` uses it.
+  `spsolve(..., method=DirectMethod.sparse_lu)` uses it.
 - **Algebraic multigrid** (`molina/amg.mojo`): `SmoothedAggregation`
   ports amgcl's `plain_aggregates` (`_aggregates`: strong when
   `a_ij^2 > eps^2 a_ii a_jj`, eps halved per level, one serial greedy
@@ -282,7 +282,7 @@ function) and `abi("C")` thread entry points, so check it on each new
 nightly. A call costs 1–3 µs on polling workers and about 8 µs on
 sleeping ones (MAX's `parallelize`, used before, 12–130 µs). A loop
 started inside a body, or from a second thread while one runs, runs
-serially. The thresholds (`PARALLEL_NNZ`, 1M stored entries, for the
+serially. The thresholds (`parallel_nnz`, 1M stored entries, for the
 matvec; 5e6 multiply-adds for the supernodal factor) date from MAX's cost
 and are set where the serial loop takes a few hundred µs.
 `MOLINA_NUM_THREADS=k` caps the chunks at k (1 runs everything serially,
