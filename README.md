@@ -49,7 +49,7 @@ molina = { git = "https://github.com/bpr/molina", rev = "<full commit SHA>" }
 # Compile molina with your project's Mojo: a .mojoc loads only in the
 # compiler that built it, and pixi would otherwise use the newest one.
 [workspace.build-variants]
-mojo-compiler = ["1.3.0.dev2026110305"]   # the mojo version you use
+mojo-compiler = ["1.3.0rc4"]   # the mojo version you use
 ```
 
 Then `from molina import ...` works with no `-I`. There are no release

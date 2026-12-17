@@ -324,7 +324,7 @@ def _amd_2(
     var w = List[Int](length=n, fill=1)
     var nv = List[Int](length=n, fill=1)
     var elen = List[Int](length=n, fill=0)
-    var wbig = Int.MAX - n
+    var wbig = Int.max - n
     var wflg = 0
     var ndense = 0
     var head = List[Int](length=n, fill=_none)

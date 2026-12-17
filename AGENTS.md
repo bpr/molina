@@ -31,13 +31,14 @@ fails on the pixi-build-mojo backend); its own tasks run on older pixi.
 
 ## Tech stack and toolchain
 
-- `pixi.toml` asks for `mojo >=1.3.0.dev0,<2` (plain `>=1.3` would exclude
-  the 1.3 nightlies, which conda orders before 1.3.0); `pixi.lock` records
-  the build actually tested. Don't pin exact versions in `pixi.toml`. The
-  consumers each compile molina with their own Mojo (their
-  `[workspace.build-variants] mojo-compiler`), which may be older or newer
-  than this lock's, so molina must not use features of the newest
-  nightly only.
+- molina targets Mojo 1.3, so it can be released on the modular-community
+  channel when 1.3.0 is the stable Mojo; it must not need a 1.4 nightly.
+  `pixi.toml` pins the newest 1.3 release candidate exactly
+  (`mojo = "==1.3.0rc4"`): conda orders the `1.3.0.devN` nightlies after
+  the release candidates, so no range picks the candidate. Move the pin to
+  the next candidate, and to `==1.3.0` when it is out. The consumers
+  (MojoDEC, mogeometry, minigrad) each compile molina with their own Mojo
+  (their `[workspace.build-variants] mojo-compiler`).
 - molina imports nothing but Mojo's standard library: no MAX, no NuMojo,
   nothing from its consumers. minigrad runs it without MAX. Keep it so.
 - `-D ASSERT=none` removes `debug_assert` bounds checks. `mojo run`/`build`

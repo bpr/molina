@@ -119,19 +119,17 @@ def _fresh_vector(
     n: Int,
     seed: Int,
     locked: _Ritz,
-    V: List[RealArray],
-    MV: List[RealArray],
+    mut V: List[RealArray],
+    mut MV: List[RealArray],
     count: Int,
     M: CSRMatrix,
     deflation: Optional[_Deflation],
-    mut v: RealArray,
-    mut Mv: RealArray,
 ) raises -> Bool:
     """A start vector `M`-orthonormal to `locked`, `V[0:count]`, and
-    `range(G)`, in `v` and `Mv`; False when none is left (the space is
-    spanned)."""
-    v = probe_vector(n, UInt64(1000 + seed))
-    Mv = M @ v
+    `range(G)`, in `V[count]` and `MV[count]`; False when none is left (the
+    space is spanned)."""
+    var v = probe_vector(n, UInt64(1000 + seed))
+    var Mv = M @ v
     var before = sqrt(abs(dot(v, Mv)))
     for _ in range(2):
         if deflation:
@@ -140,6 +138,8 @@ def _fresh_vector(
         _ = _orthogonalize(v, locked.X, locked.MX, len(locked.theta))
         _ = _orthogonalize(v, V, MV, count)
     var after = _m_normalize(v, Mv, M)
+    V[count] = v^
+    MV[count] = Mv^
     return after > _breakdown * before
 
 
@@ -436,7 +436,7 @@ def _run(
         MV.append(real_vector(n))
     var H = List[Float64](length=m * m, fill=0)
     seed += 1
-    if not _fresh_vector(n, seed, locked, V, MV, 0, M, deflation, V[0], MV[0]):
+    if not _fresh_vector(n, seed, locked, V, MV, 0, M, deflation):
         if len(locked.theta) == 0:
             raise Error("eigsh: M is not positive definite on the start vector")
         return _Ritz()  # the locked pairs span the space
@@ -480,8 +480,6 @@ def _run(
                     j + 1,
                     M,
                     deflation,
-                    V[j + 1],
-                    MV[j + 1],
                 ):
                     active = j + 1
                     break

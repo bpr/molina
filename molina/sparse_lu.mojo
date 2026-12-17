@@ -143,14 +143,17 @@ struct SparseLU(LinearOperator, Movable):
         ref Ai = At.indices
         ref Ax = At.data
 
-        self._Lp = List[Int](capacity=n + 1)
-        self._Up = List[Int](capacity=n + 1)
-        self._Lp.append(0)
-        self._Up.append(0)
-        self._Li = List[Int]()
-        self._Lx = List[Float64]()
-        self._Ui = List[Int]()
-        self._Ux = List[Float64]()
+        # L and U are built in locals and moved into self at the end:
+        # appending to self's List fields here made Mojo 1.3.0rc4 free the
+        # last SparseLU's lists a second time (found by --sanitize address)
+        var Lp = List[Int](capacity=n + 1)
+        var Up = List[Int](capacity=n + 1)
+        Lp.append(0)
+        Up.append(0)
+        var Li = List[Int]()
+        var Lx = List[Float64]()
+        var Ui = List[Int]()
+        var Ux = List[Float64]()
         # row_perm_inv[i]: the pivot index of row i, n until it is chosen
         var row_perm_inv = List[Int](length=n, fill=n)
         var x = List[Float64](length=n, fill=0)
@@ -171,8 +174,8 @@ struct SparseLU(LinearOperator, Movable):
                         mark,
                         xi,
                         tail,
-                        self._Lp,
-                        self._Li,
+                        Lp,
+                        Li,
                         row_perm_inv,
                         j,
                         b,
@@ -187,8 +190,8 @@ struct SparseLU(LinearOperator, Movable):
                 if pi >= j:
                     continue
                 var x_i = x[i]
-                for p in range(self._Lp[pi] + 1, self._Lp[pi + 1]):
-                    x[self._Li[p]] -= self._Lx[p] * x_i
+                for p in range(Lp[pi] + 1, Lp[pi + 1]):
+                    x[Li[p]] -= Lx[p] * x_i
             # the pivot: the largest candidate, or the diagonal if large
             # enough
             var pivot = n
@@ -201,8 +204,8 @@ struct SparseLU(LinearOperator, Movable):
                         pivot = i
                         pivot_abs = a
                 else:
-                    self._Ui.append(row_perm_inv[i])
-                    self._Ux.append(x[i])
+                    Ui.append(row_perm_inv[i])
+                    Ux.append(x[i])
             if pivot == n:
                 raise Error(
                     String(
@@ -238,21 +241,27 @@ struct SparseLU(LinearOperator, Movable):
                 )
             var x_piv_inv = 1 / x_piv
             row_perm_inv[pivot] = j
-            self._Ui.append(j)
-            self._Ux.append(x_piv)
-            self._Up.append(len(self._Ui))
-            self._Li.append(pivot)
-            self._Lx.append(1)
+            Ui.append(j)
+            Ux.append(x_piv)
+            Up.append(len(Ui))
+            Li.append(pivot)
+            Lx.append(1)
             for s in range(tail, n):
                 var i = xi[s]
                 if row_perm_inv[i] == n:
-                    self._Li.append(i)
-                    self._Lx.append(x[i] * x_piv_inv)
+                    Li.append(i)
+                    Lx.append(x[i] * x_piv_inv)
                 x[i] = 0
-            self._Lp.append(len(self._Li))
+            Lp.append(len(Li))
         # L's rows were rows of A until all pivots were known
-        for p in range(len(self._Li)):
-            self._Li[p] = row_perm_inv[self._Li[p]]
+        for p in range(len(Li)):
+            Li[p] = row_perm_inv[Li[p]]
+        self._Lp = Lp^
+        self._Li = Li^
+        self._Lx = Lx^
+        self._Up = Up^
+        self._Ui = Ui^
+        self._Ux = Ux^
         self.row_perm = List[Int](length=n, fill=0)
         for i in range(n):
             self.row_perm[row_perm_inv[i]] = i

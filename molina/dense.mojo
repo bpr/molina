@@ -249,7 +249,7 @@ def _residuals[
         if denom > 0:
             out.unsafe_set(j, r / denom)
         else:  # K = M = 0, or x = 0: exact only if nothing is left over
-            out.unsafe_set(j, 0.0 if r == 0 else Float64.MAX)
+            out.unsafe_set(j, 0.0 if r == 0 else Float64.max)
     return out^
 
 

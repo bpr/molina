@@ -53,6 +53,7 @@ walk slower on two threads than on one). Allocate it with
 
 from std.atomic import Atomic
 from std.ffi import _get_global, external_call
+from std.memory import OpaquePointer
 from std.os import getenv
 from std.sys import num_logical_cores, num_physical_cores, size_of
 from std.sys.intrinsics import llvm_intrinsic
@@ -231,7 +232,7 @@ def _stop_pool(pool: _Handle):
     var t = _at[UInt64](p + _ticket)
     var gen = ((Atomic[UInt64].load(t) >> 32) + 1) & 0xFFFFFFFF
     Atomic[UInt64].store(t, gen << 32)
-    _futex(p + _ticket + 4, _futex_wake_private, Int(Int32.MAX))
+    _futex(p + _ticket + 4, _futex_wake_private, Int(Int32.max))
     for w in range(_at[Int](p + _workers)[]):
         _ = external_call["pthread_join", Int32](
             _at[UInt64](p + _tids + 8 * w)[], Int(0)
@@ -285,7 +286,7 @@ def _worker(p: Int) abi("C") -> Int:
     var t = _at[UInt64](p + _ticket)
     var stop = _at[Int](p + _stop)
     var sleepers = _at[Int](p + _sleepers)
-    var seen = UInt64.MAX  # no generation: join the loop that started us
+    var seen = UInt64.max  # no generation: join the loop that started us
     while True:
         var start = perf_counter_ns()
         while (
@@ -359,7 +360,7 @@ def _run_chunks[F: def(Int, Int, Int) -> None](n: Int, chunks: Int, body: F):
     done[] = 0
     Atomic[UInt64].store(t, gen << 32)
     if Atomic[Int].load(_at[Int](p + _sleepers)) > 0:
-        _futex(p + _ticket + 4, _futex_wake_private, Int(Int32.MAX))
+        _futex(p + _ticket + 4, _futex_wake_private, Int(Int32.max))
     _claim_and_run(p, gen)
     var spins = 0
     while Atomic[Int].load(done) < chunks:
