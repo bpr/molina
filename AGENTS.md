@@ -43,6 +43,16 @@ fails on the pixi-build-mojo backend); its own tasks run on older pixi.
 - `-D ASSERT=none` removes `debug_assert` bounds checks. `mojo run`/`build`
   accept it; `mojo precompile` does not, so it applies only to code
   compiled from source.
+- Modular's official agent skills
+  ([modular/skills](https://github.com/modular/skills)) are cloned at
+  `~/src/mojo/repos/skills` and linked into `~/.claude/skills/`;
+  elsewhere, install them with `npx skills add modular/skills`.
+  `mojo-syntax` corrects outdated Mojo: read it before writing Mojo here;
+  `mojo-python-interop` covers `to_numpy()` in `molina/real_array.mojo`.
+  This repository's own skills, `.claude/skills/mojo-code-style` and
+  `.claude/skills/mojo-docstring-style`, apply Modular's stdlib code and
+  docstring style guides with this project's exceptions; other agents can
+  read their `SKILL.md` files directly.
 
 ### Known toolchain traps
 
@@ -307,6 +317,10 @@ floating-point environment, so subnormals are not flushed.
 
 ## Coding standards
 
+- Follow Modular's stdlib code and docstring style guides as
+  `.claude/skills/mojo-code-style/SKILL.md` and
+  `.claude/skills/mojo-docstring-style/SKILL.md` apply them here: they
+  hold the current guides and list where this project departs from them.
 - Use American spelling everywhere (code, comments, doc strings, docs,
   commit messages): "-ize", not "-ise" (`normalize`, `initialize`).
 - Return a small struct with named fields (`EighResult`, `SolveResult`,

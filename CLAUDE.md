@@ -10,6 +10,14 @@ AGENTS.md.
 
 ## Workflow
 
+- Load the `mojo-syntax` skill before writing or reviewing Mojo, together
+  with this repository's `mojo-code-style` skill, and
+  `mojo-docstring-style` for doc strings. Add `mojo-python-interop` for
+  `to_numpy()` in `molina/real_array.mojo`. The Modular skills are
+  installed from `~/src/mojo/repos/skills` by symlinks in
+  `~/.claude/skills/`; `git pull` there to update them. The style skills
+  live in `.claude/skills/` and say how to refresh their copies of the
+  guides.
 - Run single test files while iterating; run `pixi run test` before
   calling a change done.
 - After changing doc strings, run `pixi run doc-check`.
