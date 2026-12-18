@@ -39,6 +39,10 @@ fails on the pixi-build-mojo backend); its own tasks run on older pixi.
   the next candidate, and to `==1.3.0` when it is out. The consumers
   (MojoDEC, mogeometry, minigrad) each compile molina with their own Mojo
   (their `[workspace.build-variants] mojo-compiler`).
+- The conda recipe (`conda.recipe/`, `docs/publishing.md`) pins
+  `mojo_version` exactly too; keep it equal to the `pixi.toml` pin. MojoDEC
+  and mogeometry's recipes depend on the molina package, so it is
+  released before them (`docs/community-edition.md`).
 - molina imports nothing but Mojo's standard library: no MAX, no NuMojo,
   nothing from its consumers. minigrad runs it without MAX. Keep it so.
 - `-D ASSERT=none` removes `debug_assert` bounds checks. `mojo run`/`build`

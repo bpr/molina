@@ -61,6 +61,10 @@ To work on molina and a project that uses it at once, point the
 dependency at your checkout, `molina = { path = "../molina" }`, and
 don't commit that.
 
+There is also a conda recipe (`conda.recipe/`). molina will go on the
+modular-community channel once Mojo 1.3 is released (see
+`docs/publishing.md`).
+
 ## Developing
 
 ```sh
