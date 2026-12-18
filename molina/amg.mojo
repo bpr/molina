@@ -504,8 +504,8 @@ struct SmoothedAggregation(Movable, Preconditioner):
 
 
 def _residual(A: CSRMatrix, x: RealArray, b: RealArray) raises -> RealArray:
-    """`b - A x`, by a loop: NuMojo's elementwise `-` costs 50 times the
-    product on small vectors."""
+    """`b - A x`, by a loop over the product in place: `RealArray`'s `-`
+    would allocate a second array."""
     var r = A @ x
     for i in range(r.size):
         r.unsafe_set(i, b.unsafe_get(i) - r.unsafe_get(i))

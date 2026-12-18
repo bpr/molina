@@ -10,7 +10,7 @@ Linear algebra in pure Mojo: `RealArray` vectors and dense matrices,
 factorizations and `eigh`, AMD ordering, simplicial and supernodal sparse
 LDL^T and Cholesky, sparse LU with partial pivoting, Krylov solvers (`cg`, `minres`, `lsqr`), shift-invert
 Lanczos (`eigsh`), and smoothed-aggregation multigrid. It imports
-nothing from MojoDEC, which builds on it, nor from NuMojo or MAX.
+nothing from MojoDEC, which builds on it, nor from MAX.
 
 ```mojo
 from molina import CSRMatrix, cg, jacobi, real_vector_from_list

@@ -7,11 +7,9 @@ Real arrays (`molina.real_array`).
 ==================================
 `RealArray`: a C-contiguous vector or matrix of `Float64`, the vectors
 and dense matrices of the linear algebra (`CSRMatrix` products, the
-solvers, `dense`). It has the part of NuMojo's `NDArray[DType.float64]`
-that MojoDEC used, under the same names: flat element access
-(`unsafe_get`, `unsafe_set`, SIMD `unsafe_load`/`unsafe_store`,
-`unsafe_ptr`), `size`, `ndim`, and the shape, so molina does not depend
-on NuMojo.
+solvers, `dense`). It has flat element access (`unsafe_get`,
+`unsafe_set`, SIMD `unsafe_load`/`unsafe_store`, `unsafe_ptr`), `size`,
+`ndim`, and the shape.
 
 Element `(i, j)` of an `r x c` array is at flat offset `i * c + j`; a
 vector has `ndim == 1` and one column.
@@ -432,7 +430,7 @@ struct RealArray(Copyable, Movable, Sized, Writable):
             If NumPy cannot be imported.
         """
         var np = Python.import_module("numpy")
-        np.set_printoptions(4)  # as NuMojo's `to_numpy` did
+        np.set_printoptions(4)  # four digits when printed
         var dims = Python.list()
         dims.append(self._rows)
         if self.ndim == 2:

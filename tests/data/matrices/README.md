@@ -37,7 +37,7 @@ Values are the shortest text that reads back to the same double
 
 ## To regenerate
 
-From `../MojoDEC`, after `pixi run numojo`:
+From `../MojoDEC`:
 
 ```sh
 pixi run mojo run -I . -I build tools/export_molina_fixtures.mojo \

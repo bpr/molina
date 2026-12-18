@@ -43,8 +43,8 @@ fails on the pixi-build-mojo backend); its own tasks run on older pixi.
   `mojo_version` exactly too; keep it equal to the `pixi.toml` pin. MojoDEC
   and mogeometry's recipes depend on the molina package, so it is
   released before them (`docs/community-edition.md`).
-- molina imports nothing but Mojo's standard library: no MAX, no NuMojo,
-  nothing from its consumers. minigrad runs it without MAX. Keep it so.
+- molina imports nothing but Mojo's standard library: no MAX, nothing
+  from its consumers. minigrad runs it without MAX. Keep it so.
 - `-D ASSERT=none` removes `debug_assert` bounds checks. `mojo run`/`build`
   accept it; `mojo precompile` does not, so it applies only to code
   compiled from source.
@@ -87,7 +87,7 @@ fails on the pixi-build-mojo backend); its own tasks run on older pixi.
 ## Architecture
 
 The modules, lowest first: `real_array` (`RealArray`: C-contiguous
-`Float64`, rank 1 or 2, NuMojo's method names for flat access,
+`Float64`, rank 1 or 2, flat access by `unsafe_get`/`unsafe_set`,
 `+`/`-`/scaling entrywise, `to_numpy`) and `utils` (its builders and
 level-1 kernels), `parallel`, `index_set` (the `IndexSet` trait:
 `universe_size()` and `in`, which `CSRMatrix` and `DiagonalOperator`'s
@@ -362,5 +362,4 @@ floating-point environment, so subnormals are not flushed.
   repository root, where the data paths resolve. To add one, add its
   spec to the exporter and regenerate; don't hand-edit the files. The
   amd and amgcl data were computed from these exact matrices.
-- `fixtures.uniform(rows, cols, seed)` gives reproducible random arrays
-  (no NuMojo here).
+- `fixtures.uniform(rows, cols, seed)` gives reproducible random arrays.

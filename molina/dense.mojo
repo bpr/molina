@@ -10,10 +10,9 @@ symmetric eigenproblems; and minimum-norm least squares through a
 complete orthogonal decomposition (`CompleteOrthogonalDecomposition`,
 `lstsq`).
 
-NuMojo 0.12's `linalg.solve` factors without row exchanges, which breaks on
-the saddle-point systems DEC builds (the circumcenter system has a zero
-diagonal block, and a vertex at the origin gives a zero first pivot). These
-routines pivot during elimination, as LAPACK's `getrf` does.
+The LU exchanges rows during elimination, as LAPACK's `getrf` does: the
+saddle-point systems DEC builds need it (the circumcenter system has a zero
+diagonal block, and a vertex at the origin gives a zero first pivot).
 """
 
 from std.math import sqrt
@@ -466,9 +465,7 @@ def eigh(A: RealArray) raises -> EighResult:
     """Eigenvalues (ascending) and eigenvectors (columns) of a symmetric matrix.
 
     Householder reduction to tridiagonal form followed by the implicit QL
-    method (EISPACK's `tred2`/`tql2`), O(n^3) with a small constant. NuMojo
-    0.12's `linalg.eigh` uses cyclic Jacobi sweeps, which are far slower for
-    the few-hundred-unknown problems of the examples.
+    method (EISPACK's `tred2`/`tql2`), O(n^3) with a small constant.
 
     Args:
         A: An `n x n` symmetric matrix.

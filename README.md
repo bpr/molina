@@ -13,8 +13,7 @@ Linear algebra in pure Mojo:
 - Smoothed-aggregation algebraic multigrid.
 
 Its parallel loops run on its own POSIX-threads pool. molina imports
-nothing but Mojo's standard library: no MAX, no NuMojo. It runs on Linux
-x86-64.
+nothing but Mojo's standard library: no MAX. It runs on Linux x86-64.
 
 It was split from [MojoDEC](https://github.com/bpr/MojoDEC), which builds
 on it, as do mogeometry and minigrad. The sparse direct solvers port

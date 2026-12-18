@@ -6,9 +6,8 @@
 Sparse matrices (`molina.sparse`).
 ==================================
 A compressed-sparse-row matrix of `Float64`, standing in for
-`scipy.sparse.csr_matrix`. NuMojo, Linamo, and SciJo provide only dense
-arrays, while every DEC operator (boundary, coboundary, Hodge star, mass
-matrix) is sparse.
+`scipy.sparse.csr_matrix`: every DEC operator (boundary, coboundary, Hodge
+star, mass matrix) is sparse.
 
 Conventions:
 - Matrices are kept canonical: column indices within a row are strictly
