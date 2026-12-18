@@ -31,12 +31,12 @@ fails on the pixi-build-mojo backend); its own tasks run on older pixi.
 
 ## Tech stack and toolchain
 
-- molina targets Mojo 1.3, so it can be released on the modular-community
-  channel when 1.3.0 is the stable Mojo; it must not need a 1.4 nightly.
-  `pixi.toml` pins the newest 1.3 release candidate exactly
-  (`mojo = "==1.3.0rc4"`): conda orders the `1.3.0.devN` nightlies after
-  the release candidates, so no range picks the candidate. Move the pin to
-  the next candidate, and to `==1.3.0` when it is out. The consumers
+- molina targets Mojo 1.3.0, the stable release (2026-12-17), and is
+  released on the modular-community channel; it must not need a 1.4
+  nightly. `pixi.toml` takes Mojo from the stable channel and pins it
+  exactly (`mojo = "==1.3.0"`), as the recipe does: a package built with
+  one compiler only loads in that compiler, so moving to a new Mojo is a
+  new molina build (`docs/community-edition.md`, Later releases). The consumers
   (MojoDEC, mogeometry, minigrad) each compile molina with their own Mojo
   (their `[workspace.build-variants] mojo-compiler`).
 - The conda recipe (`conda.recipe/`, `docs/publishing.md`) pins

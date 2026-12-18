@@ -49,7 +49,7 @@ molina = { git = "https://github.com/bpr/molina", rev = "<full commit SHA>" }
 # Compile molina with your project's Mojo: a .mojoc loads only in the
 # compiler that built it, and pixi would otherwise use the newest one.
 [workspace.build-variants]
-mojo-compiler = ["1.3.0rc4"]   # the mojo version you use
+mojo-compiler = ["1.3.0"]   # the mojo version you use
 ```
 
 Then `from molina import ...` works with no `-I`. There are no release
@@ -61,9 +61,8 @@ To work on molina and a project that uses it at once, point the
 dependency at your checkout, `molina = { path = "../molina" }`, and
 don't commit that.
 
-There is also a conda recipe (`conda.recipe/`). molina will go on the
-modular-community channel once Mojo 1.3 is released (see
-`docs/publishing.md`).
+There is also a conda recipe (`conda.recipe/`), built for Mojo 1.3.0, for
+the modular-community channel (see `docs/publishing.md`).
 
 ## Developing
 
