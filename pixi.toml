@@ -10,9 +10,10 @@ preview = ["pixi-build"]
 [tasks]
 test = "bash tests/run_all.sh"
 test-release = { cmd = "bash tests/run_all.sh", env = { MOJO_FLAGS = "-D ASSERT=none" } }
+examples = "bash examples/run_all.sh"
 # build/molina.mojoc: what a consumer's pixi builds from this package
 package = "mkdir -p build && mojo precompile molina -o build/molina.mojoc"
-format = "mojo format molina tests"
+format = "mojo format molina tests examples"
 # `pixi run doc-check [--list PATTERN]`: doc string warnings (must be none)
 doc-check = "python docs/check_docstrings.py"
 # API reference as Markdown in docs/api/, from `mojo doc`
