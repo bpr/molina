@@ -10,8 +10,9 @@ matrices, `CSRMatrix`, dense factorizations, sparse direct solvers (ports
 of faer), Krylov solvers, shift-invert Lanczos, and smoothed-aggregation
 multigrid (amgcl's aggregation). It was split from MojoDEC
 (`../MojoDEC`), whose history it keeps; MojoDEC, mogeometry
-(`../mogeometry`) and minigrad (`../minigrad`) depend on it as a
-pixi-build package (see README.md).
+(`../mogeometry`) and minigrad (`../minigrad`) depend on it (published on
+Mojo Forge, or as a local `pixi-build` path dependency while developing;
+see README.md).
 
 ## Commands
 
@@ -25,24 +26,20 @@ pixi run format                 # mojo format molina tests
 mojo run -I . tests/test_build.mojo   # one test file (inside `pixi shell`)
 ```
 
-The workspace is also a pixi-build package (`[package]` in `pixi.toml`).
-Building it as a consumer's dependency needs pixi 0.84 or newer (0.70
-fails on the pixi-build-mojo backend); its own tasks run on older pixi.
+The workspace is also a `pixi-build-mojo` source package (`[package]` in
+`pixi.toml`), published to Mojo Forge (`https://forge.mojolang.org`) via
+`.github/workflows/publish.yml` (see `docs/publishing.md`). Building it
+locally as a consumer's path dependency needs pixi 0.84 or newer.
 
 ## Tech stack and toolchain
 
-- molina targets Mojo 1.3.0, the stable release (2026-12-17), and is
-  released on the modular-community channel; it must not need a 1.4
-  nightly. `pixi.toml` takes Mojo from the stable channel and pins it
-  exactly (`mojo = "==1.3.0"`), as the recipe does: a package built with
-  one compiler only loads in that compiler, so moving to a new Mojo is a
-  new molina build (`docs/community-edition.md`, Later releases). The consumers
-  (MojoDEC, mogeometry, minigrad) each compile molina with their own Mojo
-  (their `[workspace.build-variants] mojo-compiler`).
-- The conda recipe (`conda.recipe/`, `docs/publishing.md`) pins
-  `mojo_version` exactly too; keep it equal to the `pixi.toml` pin. MojoDEC
-  and mogeometry's recipes depend on the molina package, so it is
-  released before them (`docs/community-edition.md`).
+- molina targets Mojo 1.3 or later; it must not require a 1.4 nightly.
+  `pixi.toml` pins `mojo = "==1.3.0"` from the stable channel for local
+  development, while the published Mojo Forge package ships `.mojo`
+  sources with `mojo >=1.3.0` (no per-compiler `.mojoc` pin).
+- `conda.recipe/` holds the legacy `rattler-build` recipe (precompiled
+  `.mojoc` for `modular-community`) and the package smoke test
+  `conda.recipe/test_package.mojo`.
 - molina imports nothing but Mojo's standard library: no MAX, nothing
   from its consumers. minigrad runs it without MAX. Keep it so.
 - `-D ASSERT=none` removes `debug_assert` bounds checks. `mojo run`/`build`

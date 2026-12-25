@@ -34,34 +34,32 @@ def main() raises:
 
 ## Using it from a pixi project
 
-molina is a pixi-build package, which pixi compiles from source in your
-project's environment. You need pixi 0.84 or newer (`pixi self-update`).
-Add to your `pixi.toml`:
+molina needs Mojo 1.3 or later and is published on
+[Mojo Forge](https://prefix.dev/channels/mojo-forge): add
+`https://forge.mojolang.org` to `channels` in your project's `pixi.toml`,
+then add `molina`:
 
 ```toml
 [workspace]
-preview = ["pixi-build"]
+channels = [
+    "https://conda.modular.com/max",
+    "https://forge.mojolang.org",
+    "conda-forge",
+]
+platforms = ["linux-64"]
 
 [dependencies]
-molina = { git = "https://github.com/bpr/molina", rev = "<full commit SHA>" }
-
-# Compile molina with your project's Mojo: a .mojoc loads only in the
-# compiler that built it, and pixi would otherwise use the newest one.
-[workspace.build-variants]
-mojo-compiler = ["1.3.0"]   # the mojo version you use
+mojo = ">=1.3.0"
+molina = "*"
 ```
 
-Then `from molina import ...` works with no `-I`. There are no release
-tags yet; once there are, `tag = "v0.1.0"` can replace `rev`
-(`branch = "master"` follows the latest commit, but then `pixi.lock`
-changes whenever molina does).
+Then `from molina import ...` works with no `-I`.
 
-To work on molina and a project that uses it at once, point the
-dependency at your checkout, `molina = { path = "../molina" }`, and
-don't commit that.
-
-There is also a conda recipe (`conda.recipe/`), built for Mojo 1.3.0, for
-the modular-community channel (see `docs/publishing.md`).
+To work on molina and a project that uses it at once, enable
+`preview = ["pixi-build"]` in the consumer's `[workspace]` and point the
+dependency at your checkout (`molina = { path = "../molina" }`), and
+don't commit that. See `docs/publishing.md` for how releases are
+published to Mojo Forge.
 
 ## Developing
 
