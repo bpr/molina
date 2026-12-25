@@ -1,17 +1,34 @@
 [workspace]
 authors = ["Brian Rogoff <brogoff@gmail.com>"]
-channels = ["https://conda.modular.com/max", "conda-forge"]
+channels = [
+    "https://conda.modular.com/max",
+    "https://forge.mojolang.org",
+    "conda-forge",
+]
 name = "molina"
 platforms = ["linux-64"]
-version = "0.1.0"
-# molina is also a pixi-build package (below); consumers need pixi 0.84+
 preview = ["pixi-build"]
+version = "0.1.0"
+
+[package]
+name = "molina"
+version = { workspace = true }
+description = "Linear algebra in pure Mojo: sparse and dense matrices, direct and iterative solvers, eigensolvers, and multigrid"
+homepage = "https://github.com/bpr/molina"
+repository = "https://github.com/bpr/molina"
+license = "MIT"
+license-file = "LICENSE"
+
+[package.build]
+backend = { name = "pixi-build-mojo", version = ">=0.2.10.20261221", channels = ["https://prefix.dev/pixi-build-backends", "conda-forge"] }
+
+[package.run-dependencies]
+mojo = ">=1.3.0"
 
 [tasks]
 test = "bash tests/run_all.sh"
 test-release = { cmd = "bash tests/run_all.sh", env = { MOJO_FLAGS = "-D ASSERT=none" } }
 examples = "bash examples/run_all.sh"
-# build/molina.mojoc: what a consumer's pixi builds from this package
 package = "mkdir -p build && mojo precompile molina -o build/molina.mojoc"
 format = "mojo format molina tests examples"
 # `pixi run doc-check [--list PATTERN]`: doc string warnings (must be none)
@@ -22,23 +39,3 @@ docs = "python docs/gen_api.py"
 [dependencies]
 mojo = "==1.3.0"
 python = ">=3.12,<3.14"
-
-# The package consumers depend on, e.g.
-#   molina = { git = "https://github.com/bpr/molina", tag = "v0.1.0" }
-# pixi-build-mojo compiles it from source with the consumer's Mojo; the
-# consumer names that version in `[workspace.build-variants]` (see README).
-[package]
-name = "molina"
-version = "0.1.0"
-
-[package.build]
-backend = { name = "pixi-build-mojo", version = "*" }
-
-[package.build.config.pkg]
-name = "molina"
-
-[package.host-dependencies]
-mojo-compiler = "*"
-
-[package.build-dependencies]
-mojo-compiler = "*"
