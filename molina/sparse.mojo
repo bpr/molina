@@ -164,9 +164,9 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
         var ip = indptr.unsafe_ptr()
         var ix = indices.unsafe_ptr()
         for i in range(n):
-            ip[unsafe_offset=i] = i
-            ix[unsafe_offset=i] = i
-        ip[unsafe_offset=n] = n
+            ip.unsafe_offset(i)[] = i
+            ix.unsafe_offset(i)[] = i
+        ip.unsafe_offset(n)[] = n
         self.nrows = n
         self.ncols = n
         self.indptr = indptr^
@@ -218,11 +218,11 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
         var ixp = indices.unsafe_ptr()
         var dp = data.unsafe_ptr()
         for k in range(nnz):
-            var r = rp[unsafe_offset=k]
-            var at = np[unsafe_offset=r]
-            ixp[unsafe_offset=at] = cp[unsafe_offset=k]
-            dp[unsafe_offset=at] = vp[unsafe_offset=k]
-            np[unsafe_offset=r] = at + 1
+            var r = rp.unsafe_offset(k)[]
+            var at = np.unsafe_offset(r)[]
+            ixp.unsafe_offset(at)[] = cp.unsafe_offset(k)[]
+            dp.unsafe_offset(at)[] = vp.unsafe_offset(k)[]
+            np.unsafe_offset(r)[] = at + 1
         return Self(nrows, ncols, indptr^, indices^, data^)
 
     @staticmethod
@@ -528,9 +528,9 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
         var dv = self.data.unsafe_ptr()
         var tp = indptr.unsafe_ptr()
         for k in range(nnz):
-            tp[unsafe_offset=ix[unsafe_offset=k] + 1] += 1
+            tp.unsafe_offset(ix.unsafe_offset(k)[] + 1)[] += 1
         for j in range(self.ncols):
-            tp[unsafe_offset=j + 1] += tp[unsafe_offset=j]
+            tp.unsafe_offset(j + 1)[] += tp.unsafe_offset(j)[]
         var indices = List[Int](length=nnz, fill=0)
         var data = List[Float64](length=nnz, fill=0)
         var next = indptr.copy()
@@ -538,12 +538,12 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
         var tix = indices.unsafe_ptr()
         var tdv = data.unsafe_ptr()
         for i in range(self.nrows):
-            for k in range(ip[unsafe_offset=i], ip[unsafe_offset=i + 1]):
-                var c = ix[unsafe_offset=k]
-                var at = np[unsafe_offset=c]
-                tix[unsafe_offset=at] = i
-                tdv[unsafe_offset=at] = dv[unsafe_offset=k]
-                np[unsafe_offset=c] = at + 1
+            for k in range(ip.unsafe_offset(i)[], ip.unsafe_offset(i + 1)[]):
+                var c = ix.unsafe_offset(k)[]
+                var at = np.unsafe_offset(c)[]
+                tix.unsafe_offset(at)[] = i
+                tdv.unsafe_offset(at)[] = dv.unsafe_offset(k)[]
+                np.unsafe_offset(c)[] = at + 1
         var out = Self(self.ncols, self.nrows)
         out.indptr = indptr^
         out.indices = indices^
@@ -746,20 +746,22 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
         var markp = marker.unsafe_ptr()
         for i in range(self.nrows):
             touched.clear()
-            for ka in range(aip[unsafe_offset=i], aip[unsafe_offset=i + 1]):
-                var j = aix[unsafe_offset=ka]
-                var a = adv[unsafe_offset=ka]
-                for kb in range(bip[unsafe_offset=j], bip[unsafe_offset=j + 1]):
-                    var c = bix[unsafe_offset=kb]
-                    if markp[unsafe_offset=c] != i:
-                        markp[unsafe_offset=c] = i
-                        accp[unsafe_offset=c] = 0
+            for ka in range(aip.unsafe_offset(i)[], aip.unsafe_offset(i + 1)[]):
+                var j = aix.unsafe_offset(ka)[]
+                var a = adv.unsafe_offset(ka)[]
+                for kb in range(
+                    bip.unsafe_offset(j)[], bip.unsafe_offset(j + 1)[]
+                ):
+                    var c = bix.unsafe_offset(kb)[]
+                    if markp.unsafe_offset(c)[] != i:
+                        markp.unsafe_offset(c)[] = i
+                        accp.unsafe_offset(c)[] = 0
                         touched.append(c)
-                    accp[unsafe_offset=c] += a * bdv[unsafe_offset=kb]
+                    accp.unsafe_offset(c)[] += a * bdv.unsafe_offset(kb)[]
             sort(Span(touched))
             for c in touched:
                 indices.append(c)
-                data.append(accp[unsafe_offset=c])
+                data.append(accp.unsafe_offset(c)[])
             indptr.append(len(indices))
         var out = Self(self.nrows, other.ncols)
         out.indptr = indptr^
@@ -813,9 +815,12 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
             return
         for i in range(self.nrows):
             var s: Float64 = 0
-            for k in range(ip[unsafe_offset=i], ip[unsafe_offset=i + 1]):
-                s += dv[unsafe_offset=k] * xp[unsafe_offset=ix[unsafe_offset=k]]
-            yp[unsafe_offset=i] = s
+            for k in range(ip.unsafe_offset(i)[], ip.unsafe_offset(i + 1)[]):
+                s += (
+                    dv.unsafe_offset(k)[]
+                    * xp.unsafe_offset(ix.unsafe_offset(k)[])[]
+                )
+            yp.unsafe_offset(i)[] = s
 
     def num_rows(self) -> Int:
         """The number of rows, for `LinearOperator`.
@@ -856,12 +861,14 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
         def rows(chunk: Int, lo: Int, hi: Int) {ip, ix, dv, xp, yp}:
             for i in range(lo, hi):
                 var s: Float64 = 0
-                for k in range(ip[unsafe_offset=i], ip[unsafe_offset=i + 1]):
+                for k in range(
+                    ip.unsafe_offset(i)[], ip.unsafe_offset(i + 1)[]
+                ):
                     s += (
-                        dv[unsafe_offset=k]
-                        * xp[unsafe_offset=ix[unsafe_offset=k]]
+                        dv.unsafe_offset(k)[]
+                        * xp.unsafe_offset(ix.unsafe_offset(k)[])[]
                     )
-                yp[unsafe_offset=i] = s
+                yp.unsafe_offset(i)[] = s
 
         parallel_ranges(self.nrows, 0, rows, memory_bound=True)
 
@@ -989,8 +996,10 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
         var ix = self.indices.unsafe_ptr()
         var canonical = True
         for i in range(self.nrows):
-            for k in range(ip[unsafe_offset=i] + 1, ip[unsafe_offset=i + 1]):
-                if ix[unsafe_offset=k - 1] >= ix[unsafe_offset=k]:
+            for k in range(
+                ip.unsafe_offset(i)[] + 1, ip.unsafe_offset(i + 1)[]
+            ):
+                if ix.unsafe_offset(k - 1)[] >= ix.unsafe_offset(k)[]:
                     canonical = False
                     break
             if not canonical:
@@ -1003,8 +1012,8 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
         new_indptr.append(0)
         var perm = List[Int]()
         for i in range(self.nrows):
-            var lo = ip[unsafe_offset=i]
-            var hi = ip[unsafe_offset=i + 1]
+            var lo = ip.unsafe_offset(i)[]
+            var hi = ip.unsafe_offset(i + 1)[]
             perm.clear()
             for k in range(lo, hi):
                 perm.append(k)
@@ -1014,14 +1023,14 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
                 var b = a - 1
                 while (
                     b >= 0
-                    and ix[unsafe_offset=perm.unsafe_get(b)]
-                    > ix[unsafe_offset=key]
+                    and ix.unsafe_offset(perm.unsafe_get(b))[]
+                    > ix.unsafe_offset(key)[]
                 ):
                     perm.unsafe_set(b + 1, perm.unsafe_get(b))
                     b -= 1
                 perm.unsafe_set(b + 1, key)
             for p in perm:
-                var c = ix[unsafe_offset=p]
+                var c = ix.unsafe_offset(p)[]
                 if (
                     len(new_indices) > new_indptr[i]
                     and new_indices[len(new_indices) - 1] == c

@@ -189,7 +189,7 @@ struct RealArray(Copyable, Movable, Sized, Writable):
         Returns:
             The entry.
         """
-        return self._data.unsafe_ptr()[unsafe_offset=index]
+        return self._data.unsafe_ptr().unsafe_offset(index)[]
 
     @always_inline
     def unsafe_set(mut self, index: Int, value: Float64):
@@ -199,7 +199,7 @@ struct RealArray(Copyable, Movable, Sized, Writable):
             index: The flat index, `0 <= index < size`.
             value: The new entry.
         """
-        self._data.unsafe_ptr()[unsafe_offset=index] = value
+        self._data.unsafe_ptr().unsafe_offset(index)[] = value
 
     @always_inline
     def unsafe_load[

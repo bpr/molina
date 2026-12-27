@@ -28,7 +28,7 @@ def main() raises:
 
     def body(chunk: Int, lo: Int, hi: Int) {hp}:
         for i in range(lo, hi):
-            hp[unsafe_offset=i] += 1
+            hp.unsafe_offset(i)[] += 1
 
     parallel_ranges(n, 0, body)
     for h in hits:

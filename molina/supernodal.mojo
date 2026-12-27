@@ -81,10 +81,10 @@ def _sub_product(
             for t in range(k):
                 var av = a.unsafe_load[width=_w](t * a_stride + r0)
                 var wt = t * nc + c0
-                acc0 = av.fma(V(w[unsafe_offset=wt]), acc0)
-                acc1 = av.fma(V(w[unsafe_offset=wt + 1]), acc1)
-                acc2 = av.fma(V(w[unsafe_offset=wt + 2]), acc2)
-                acc3 = av.fma(V(w[unsafe_offset=wt + 3]), acc3)
+                acc0 = av.fma(V(w.unsafe_offset(wt)[]), acc0)
+                acc1 = av.fma(V(w.unsafe_offset(wt + 1)[]), acc1)
+                acc2 = av.fma(V(w.unsafe_offset(wt + 2)[]), acc2)
+                acc3 = av.fma(V(w.unsafe_offset(wt + 3)[]), acc3)
             var b = r0 + top - c0
             _store_sub(o, c0 * o_stride + r0, b, acc0)
             _store_sub(o, (c0 + 1) * o_stride + r0, b - 1, acc1)
@@ -99,7 +99,7 @@ def _sub_product(
             var acc = V(0)
             for t in range(k):
                 acc = a.unsafe_load[width=_w](t * a_stride + r0).fma(
-                    V(w[unsafe_offset=t * nc + c0]), acc
+                    V(w.unsafe_offset(t * nc + c0)[]), acc
                 )
             _store_sub(o, c0 * o_stride + r0, r0 + top - c0, acc)
             r0 += _w
@@ -120,7 +120,7 @@ def _store_sub(
         o.unsafe_store(at, o.unsafe_load[width=_w](at) - acc)
     else:
         for i in range(-below, _w):
-            o[unsafe_offset=at + i] -= acc[i]
+            o.unsafe_offset(at + i)[] -= acc[i]
 
 
 def _sub_rows(
@@ -144,10 +144,10 @@ def _sub_rows(
                 continue
             var acc: Float64 = 0
             for t in range(k):
-                acc = a[unsafe_offset=t * a_stride + r].fma(
-                    w[unsafe_offset=t * nc + c], acc
+                acc = a.unsafe_offset(t * a_stride + r)[].fma(
+                    w.unsafe_offset(t * nc + c)[], acc
                 )
-            o[unsafe_offset=c * o_stride + r] -= acc
+            o.unsafe_offset(c * o_stride + r)[] -= acc
 
 
 def _sub_dots(
@@ -192,20 +192,20 @@ def _sub_dots(
                 s10 = av1.fma(bv0, s10)
                 s11 = av1.fma(bv1, s11)
                 r += _w
-            res[unsafe_offset=j * mb + c] = s00.reduce_add()
-            res[unsafe_offset=j * mb + c + 1] = s01.reduce_add()
-            res[unsafe_offset=(j + 1) * mb + c] = s10.reduce_add()
-            res[unsafe_offset=(j + 1) * mb + c + 1] = s11.reduce_add()
+            res.unsafe_offset(j * mb + c)[] = s00.reduce_add()
+            res.unsafe_offset(j * mb + c + 1)[] = s01.reduce_add()
+            res.unsafe_offset((j + 1) * mb + c)[] = s10.reduce_add()
+            res.unsafe_offset((j + 1) * mb + c + 1)[] = s11.reduce_add()
             c += 2
         if c < mb:
             var bc = b.unsafe_offset(c * b_stride)
-            res[unsafe_offset=j * mb + c] = _dot_lanes(a0, bc, deg_v)
-            res[unsafe_offset=(j + 1) * mb + c] = _dot_lanes(a1, bc, deg_v)
+            res.unsafe_offset(j * mb + c)[] = _dot_lanes(a0, bc, deg_v)
+            res.unsafe_offset((j + 1) * mb + c)[] = _dot_lanes(a1, bc, deg_v)
         j += 2
     if j < nc:
         var aj = a.unsafe_offset(j * a_stride)
         for c in range(mb):
-            res[unsafe_offset=j * mb + c] = _dot_lanes(
+            res.unsafe_offset(j * mb + c)[] = _dot_lanes(
                 aj, b.unsafe_offset(c * b_stride), deg_v
             )
 
@@ -235,8 +235,8 @@ def _down_triangle(
         )
         i += _w
     while i < nc:
-        yp[unsafe_offset=s0 + i] = vp[unsafe_offset=col + i].fma(
-            -xj, yp[unsafe_offset=s0 + i]
+        yp.unsafe_offset(s0 + i)[] = vp.unsafe_offset(col + i)[].fma(
+            -xj, yp.unsafe_offset(s0 + i)[]
         )
         i += 1
 
@@ -265,7 +265,7 @@ def _up_triangle(
         i += _w
     var out = acc - tv.reduce_add()
     while i < nc:
-        out = vp[unsafe_offset=col + i].fma(-yp[unsafe_offset=s0 + i], out)
+        out = vp.unsafe_offset(col + i)[].fma(-yp.unsafe_offset(s0 + i)[], out)
         i += 1
     return out
 
@@ -295,12 +295,12 @@ def _down_tiles(
         for cy in range(m4):
             var y = yp.unsafe_offset(cy * n)
             for j in range(r0):
-                var xj = wp[unsafe_offset=j * mb + cy]
+                var xj = wp.unsafe_offset(j * mb + cy)[]
                 if xj != 0:
                     var col = base + j * nr
                     for i in range(r0, r1):
-                        y[unsafe_offset=i] = vp[unsafe_offset=col + i].fma(
-                            -xj, y[unsafe_offset=i]
+                        y.unsafe_offset(i)[] = vp.unsafe_offset(col + i)[].fma(
+                            -xj, y.unsafe_offset(i)[]
                         )
         return
     comptime V = SIMD[DType.float64, _w]
@@ -318,10 +318,10 @@ def _down_tiles(
             # fma(-L, x, y) rounds y - L x, as fma(L, -x, y) does
             var lv = -vp.unsafe_load[width=_w](base + j * nr + r0)
             var w = j * mb + c0
-            var x0 = wp[unsafe_offset=w]
-            var x1 = wp[unsafe_offset=w + 1]
-            var x2 = wp[unsafe_offset=w + 2]
-            var x3 = wp[unsafe_offset=w + 3]
+            var x0 = wp.unsafe_offset(w)[]
+            var x1 = wp.unsafe_offset(w + 1)[]
+            var x2 = wp.unsafe_offset(w + 2)[]
+            var x3 = wp.unsafe_offset(w + 3)[]
             if x0 != 0 and x1 != 0 and x2 != 0 and x3 != 0:
                 acc0 = lv.fma(V(x0), acc0)
                 acc1 = lv.fma(V(x1), acc1)
@@ -376,16 +376,16 @@ def _up_triangle4(
     var o2 = acc[2] - t2.reduce_add()
     var o3 = acc[3] - t3.reduce_add()
     while i < nc:
-        var l = vp[unsafe_offset=col + i]
-        o0 = l.fma(-y0[unsafe_offset=i], o0)
-        o1 = l.fma(-y1[unsafe_offset=i], o1)
-        o2 = l.fma(-y2[unsafe_offset=i], o2)
-        o3 = l.fma(-y3[unsafe_offset=i], o3)
+        var l = vp.unsafe_offset(col + i)[]
+        o0 = l.fma(-y0.unsafe_offset(i)[], o0)
+        o1 = l.fma(-y1.unsafe_offset(i)[], o1)
+        o2 = l.fma(-y2.unsafe_offset(i)[], o2)
+        o3 = l.fma(-y3.unsafe_offset(i)[], o3)
         i += 1
-    y0[unsafe_offset=j] = o0
-    y1[unsafe_offset=j] = o1
-    y2[unsafe_offset=j] = o2
-    y3[unsafe_offset=j] = o3
+    y0.unsafe_offset(j)[] = o0
+    y1.unsafe_offset(j)[] = o1
+    y2.unsafe_offset(j)[] = o2
+    y3.unsafe_offset(j)[] = o3
 
 
 @always_inline
@@ -493,7 +493,6 @@ struct _Supernodal(Movable):
         of the most columns)."""
         var n = len(etree)
         self.n = n
-        self.num_regularized = 0
         # -- fundamental supernodes: j joins j - 1 when it is j - 1's
         # parent, its only child, and has j - 1's pattern less j
         var nchild = List[Int](length=n, fill=0)
@@ -681,7 +680,7 @@ struct _Supernodal(Movable):
         """`y = (L D L^T)^-1 y`, in the permuted numbering: `solve_columns`
         with one column."""
         self.solve_columns(
-            y.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin](), 0, 1
+            y.unsafe_ptr().unsafe_origin_cast[MutUnsafeUntrackedOrigin](), 0, 1
         )
 
     def solve_columns(self, Y: _FloatPtr, c_lo: Int, c_hi: Int):
@@ -732,9 +731,9 @@ struct _Supernodal(Movable):
                 # subtracted), built column by column of `L`, each while
                 # it is in cache, with no copies of `Y`
                 for r in range(deg):
-                    bp[unsafe_offset=r] = 0
+                    bp.unsafe_offset(r)[] = 0
                 for j in range(nc):
-                    var xj = Y0[unsafe_offset=s0 + j]
+                    var xj = Y0.unsafe_offset(s0 + j)[]
                     var col = base + j * nr
                     if xj != 0:
                         _down_triangle(vp, col, Y0, s0, j + 1, nc, xj)
@@ -750,14 +749,14 @@ struct _Supernodal(Movable):
                         )
                         r += _w
                     while r < deg:
-                        bp[unsafe_offset=r] = vp[unsafe_offset=c + r].fma(
-                            xj, bp[unsafe_offset=r]
+                        bp.unsafe_offset(r)[] = vp.unsafe_offset(c + r)[].fma(
+                            xj, bp.unsafe_offset(r)[]
                         )
                         r += 1
                 for r in range(deg):
                     var at = self.rows[rp + r]
-                    Y0[unsafe_offset=at] = (
-                        Y0[unsafe_offset=at] - bp[unsafe_offset=r]
+                    Y0.unsafe_offset(at)[] = (
+                        Y0.unsafe_offset(at)[] - bp.unsafe_offset(r)[]
                     )
                 continue
             # the triangle, the solved rows going to W = Y[s0:s0+nc, :],
@@ -774,20 +773,20 @@ struct _Supernodal(Movable):
                 for cy in range(m4):
                     var yp = Y0.unsafe_offset(cy * n + s0)
                     for j in range(r0, r1):
-                        var xj = yp[unsafe_offset=j]
-                        wp[unsafe_offset=j * mb + cy] = xj
+                        var xj = yp.unsafe_offset(j)[]
+                        wp.unsafe_offset(j * mb + cy)[] = xj
                         if xj != 0:
                             var col = base + j * nr
                             for i in range(j + 1, r1):
-                                yp[unsafe_offset=i] = vp[
-                                    unsafe_offset=col + i
-                                ].fma(-xj, yp[unsafe_offset=i])
+                                yp.unsafe_offset(i)[] = vp.unsafe_offset(
+                                    col + i
+                                )[].fma(-xj, yp.unsafe_offset(i)[])
                 r0 = r1
             for cy in range(m4, mb):
                 var yp = Y0.unsafe_offset(cy * n)
                 for j in range(nc):
-                    var xj = yp[unsafe_offset=s0 + j]
-                    wp[unsafe_offset=j * mb + cy] = xj
+                    var xj = yp.unsafe_offset(s0 + j)[]
+                    wp.unsafe_offset(j * mb + cy)[] = xj
                     if xj != 0:
                         _down_triangle(vp, base + j * nr, yp, s0, j + 1, nc, xj)
             if deg == 0:
@@ -808,12 +807,12 @@ struct _Supernodal(Movable):
                 var yp = Y0.unsafe_offset(cy * n)
                 var b = bp.unsafe_offset(cy * deg)
                 for r in range(deg):
-                    yp[unsafe_offset=self.rows[rp + r]] = b[unsafe_offset=r]
+                    yp.unsafe_offset(self.rows[rp + r])[] = b.unsafe_offset(r)[]
         for cy in range(mb):  # D
             var yp = Y0.unsafe_offset(cy * n)
             for k in range(n):
-                yp[unsafe_offset=k] = (
-                    yp[unsafe_offset=k] / vp[unsafe_offset=self.diag_at[k]]
+                yp.unsafe_offset(k)[] = (
+                    yp.unsafe_offset(k)[] / vp.unsafe_offset(self.diag_at[k])[]
                 )
         for s in range(ns - 1, -1, -1):  # L^T
             var s0 = self.begin[s]
@@ -830,14 +829,14 @@ struct _Supernodal(Movable):
                 for j in range(nc - 1, -1, -1):
                     var col = base + j * nr
                     var c = col + nc
-                    var acc = Y0[unsafe_offset=s0 + j] - _dot_lanes(
+                    var acc = Y0.unsafe_offset(s0 + j)[] - _dot_lanes(
                         vp.unsafe_offset(c), bp, deg_v
                     )
                     for r in range(deg_v, deg):
-                        acc = vp[unsafe_offset=c + r].fma(
-                            -bp[unsafe_offset=r], acc
+                        acc = vp.unsafe_offset(c + r)[].fma(
+                            -bp.unsafe_offset(r)[], acc
                         )
-                    Y0[unsafe_offset=s0 + j] = _up_triangle(
+                    Y0.unsafe_offset(s0 + j)[] = _up_triangle(
                         vp, col, Y0, s0, j + 1, nc, acc
                     )
                 continue
@@ -854,19 +853,19 @@ struct _Supernodal(Movable):
                     for k in range(cw):
                         var b = bp.unsafe_offset((cy + k) * deg)
                         var a = (
-                            Y0[unsafe_offset=(cy + k) * n + s0 + j]
-                            - wp[unsafe_offset=j * mb + cy + k]
+                            Y0.unsafe_offset((cy + k) * n + s0 + j)[]
+                            - wp.unsafe_offset(j * mb + cy + k)[]
                         )
                         for r in range(deg_v, deg):
-                            a = vp[unsafe_offset=c + r].fma(
-                                -b[unsafe_offset=r], a
+                            a = vp.unsafe_offset(c + r)[].fma(
+                                -b.unsafe_offset(r)[], a
                             )
                         acc[k] = a
                     var yp = Y0.unsafe_offset(cy * n + s0)
                     if cw == 4:
                         _up_triangle4(vp, col, yp, n, j, nc, acc)
                     else:
-                        yp[unsafe_offset=j] = _up_triangle(
+                        yp.unsafe_offset(j)[] = _up_triangle(
                             vp, col, yp, 0, j + 1, nc, acc[0]
                         )
                     cy += cw
@@ -888,7 +887,7 @@ struct _Supernodal(Movable):
             var yp = Y0.unsafe_offset(cy * n)
             var b = bp.unsafe_offset(cy * deg)
             for r in range(deg):
-                b[unsafe_offset=r] = yp[unsafe_offset=self.rows[rp + r]]
+                b.unsafe_offset(r)[] = yp.unsafe_offset(self.rows[rp + r])[]
 
     def num_supernodes(self) -> Int:
         """The number of supernodes."""
@@ -928,8 +927,8 @@ def _supernode_tree(
 # The numeric factorization, serial and parallel
 # ===----------------------------------------------------------------------=== #
 
-comptime _IntPtr = Pointer[Int, MutUntrackedOrigin]
-comptime _FloatPtr = Pointer[Float64, MutUntrackedOrigin]
+comptime _IntPtr = Pointer[Int, MutUnsafeUntrackedOrigin]
+comptime _FloatPtr = Pointer[Float64, MutUnsafeUntrackedOrigin]
 
 comptime _parallel_work = 5.0e6
 """Factorizations of less work (sum of squared column counts, about the
@@ -949,12 +948,12 @@ thread's share of the work they hold."""
 
 def _ints(mut v: List[Int]) -> _IntPtr:
     """`v`'s storage, untracked: the caller keeps `v` alive and unresized."""
-    return v.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
+    return v.unsafe_ptr().unsafe_origin_cast[MutUnsafeUntrackedOrigin]()
 
 
 def _floats(mut v: List[Float64]) -> _FloatPtr:
     """`v`'s storage, untracked: the caller keeps `v` alive and unresized."""
-    return v.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
+    return v.unsafe_ptr().unsafe_origin_cast[MutUnsafeUntrackedOrigin]()
 
 
 def _lower_bound(v: _IntPtr, lo: Int, hi: Int, x: Int) -> Int:
@@ -963,7 +962,7 @@ def _lower_bound(v: _IntPtr, lo: Int, hi: Int, x: Int) -> Int:
     var b = hi
     while a < b:
         var m = (a + b) >> 1
-        if v[unsafe_offset=m] < x:
+        if v.unsafe_offset(m)[] < x:
             a = m + 1
         else:
             b = m
@@ -997,14 +996,14 @@ struct _Frame(Copyable, Movable):
 
     def cols(self, s: Int) -> Int:
         """The number of columns of supernode `s`."""
-        return self.begin[unsafe_offset=s + 1] - self.begin[unsafe_offset=s]
+        return self.begin.unsafe_offset(s + 1)[] - self.begin.unsafe_offset(s)[]
 
     def height(self, s: Int) -> Int:
         """The number of rows of supernode `s`'s block."""
         return (
             self.cols(s)
-            + self.row_ptr[unsafe_offset=s + 1]
-            - self.row_ptr[unsafe_offset=s]
+            + self.row_ptr.unsafe_offset(s + 1)[]
+            - self.row_ptr.unsafe_offset(s)[]
         )
 
     def work(self, s: Int) -> Float64:
@@ -1023,39 +1022,41 @@ struct _Frame(Copyable, Movable):
         other rows are stale and never read: every row looked up while
         assembling `s` is in its pattern)."""
         var nc = self.cols(s)
-        var rp = self.row_ptr[unsafe_offset=s]
-        for r in range(self.row_ptr[unsafe_offset=s + 1] - rp):
-            g2l[unsafe_offset=self.rows[unsafe_offset=rp + r]] = nc + r
+        var rp = self.row_ptr.unsafe_offset(s)[]
+        for r in range(self.row_ptr.unsafe_offset(s + 1)[] - rp):
+            g2l.unsafe_offset(self.rows.unsafe_offset(rp + r)[])[] = nc + r
 
     def scatter(self, s: Int, ca: Int, cb: Int, g2l: _IntPtr):
         """Set columns `ca..cb` (local) of `s`'s block to `C`'s (zero
         outside its entries); `g2l` marked for `s`."""
-        var s0 = self.begin[unsafe_offset=s]
-        var s1 = self.begin[unsafe_offset=s + 1]
+        var s0 = self.begin.unsafe_offset(s)[]
+        var s1 = self.begin.unsafe_offset(s + 1)[]
         var nr = self.height(s)
-        var base = self.val_ptr[unsafe_offset=s]
+        var base = self.val_ptr.unsafe_offset(s)[]
         for i in range(base + ca * nr, base + cb * nr):
-            self.vals[unsafe_offset=i] = 0
+            self.vals.unsafe_offset(i)[] = 0
         for j in range(s0 + ca, s0 + cb):
             var col = base + (j - s0) * nr
             for t in range(
-                self.Lp[unsafe_offset=j], self.Lp[unsafe_offset=j + 1]
+                self.Lp.unsafe_offset(j)[], self.Lp.unsafe_offset(j + 1)[]
             ):
-                var i = self.Li[unsafe_offset=t]
-                var li = i - s0 if i < s1 else g2l[unsafe_offset=i]
-                self.vals[unsafe_offset=col + li] += self.Lx[unsafe_offset=t]
+                var i = self.Li.unsafe_offset(t)[]
+                var li = i - s0 if i < s1 else g2l.unsafe_offset(i)[]
+                self.vals.unsafe_offset(col + li)[] += self.Lx.unsafe_offset(
+                    t
+                )[]
 
     def update_work(self, s: Int) -> Float64:
         """About the multiply-adds of `s`'s descendant updates."""
-        var s0 = self.begin[unsafe_offset=s]
-        var s1 = self.begin[unsafe_offset=s + 1]
+        var s0 = self.begin.unsafe_offset(s)[]
+        var s1 = self.begin.unsafe_offset(s + 1)[]
         var w: Float64 = 0
         for q in range(
-            self.dptr[unsafe_offset=s], self.dptr[unsafe_offset=s + 1]
+            self.dptr.unsafe_offset(s)[], self.dptr.unsafe_offset(s + 1)[]
         ):
-            var d = self.desc[unsafe_offset=q]
-            var drp = self.row_ptr[unsafe_offset=d]
-            var dend = self.row_ptr[unsafe_offset=d + 1]
+            var d = self.desc.unsafe_offset(q)[]
+            var drp = self.row_ptr.unsafe_offset(d)[]
+            var dend = self.row_ptr.unsafe_offset(d + 1)[]
             var start = _lower_bound(self.rows, drp, dend, s0)
             var mid = _lower_bound(self.rows, start, dend, s1) - start
             var m = dend - start
@@ -1077,15 +1078,15 @@ struct _Frame(Copyable, Movable):
         columns `ca..cb` (local) of `s`'s scattered block: `L_m` are `d`'s
         rows inside those columns, `L_b` its rows from the first of them
         on, lower part only."""
-        var s0 = self.begin[unsafe_offset=s]
-        var s1 = self.begin[unsafe_offset=s + 1]
+        var s0 = self.begin.unsafe_offset(s)[]
+        var s1 = self.begin.unsafe_offset(s + 1)[]
         var nr = self.height(s)
-        var base = self.val_ptr[unsafe_offset=s]
+        var base = self.val_ptr.unsafe_offset(s)[]
         var dnc = self.cols(d)
-        var drp = self.row_ptr[unsafe_offset=d]
-        var dend = self.row_ptr[unsafe_offset=d + 1]
+        var drp = self.row_ptr.unsafe_offset(d)[]
+        var dend = self.row_ptr.unsafe_offset(d + 1)[]
         var dnr = self.height(d)
-        var dbase = self.val_ptr[unsafe_offset=d]
+        var dbase = self.val_ptr.unsafe_offset(d)[]
         var start = _lower_bound(self.rows, drp, dend, s0 + ca)
         var mid = _lower_bound(self.rows, start, dend, s0 + cb) - start
         if mid == 0:
@@ -1094,8 +1095,8 @@ struct _Frame(Copyable, Movable):
         # local row of each of d's rows in the target block
         rmap.resize(m, 0)
         for r in range(m):
-            var g = self.rows[unsafe_offset=start + r]
-            rmap[r] = g - s0 if g < s1 else g2l[unsafe_offset=g]
+            var g = self.rows.unsafe_offset(start + r)[]
+            rmap[r] = g - s0 if g < s1 else g2l.unsafe_offset(g)[]
         var vp = self.vals
         var off = dnc + (start - drp)  # row of L_b's first row in d's block
         # coef[t, c] = D_t L_m[c, t]
@@ -1103,35 +1104,35 @@ struct _Frame(Copyable, Movable):
         var cp = coef.unsafe_ptr()
         for t in range(dnc):
             var col = dbase + t * dnr
-            var dt = vp[unsafe_offset=col + t]
+            var dt = vp.unsafe_offset(col + t)[]
             for c in range(mid):
-                cp[unsafe_offset=t * mid + c] = (
-                    dt * vp[unsafe_offset=col + off + c]
+                cp.unsafe_offset(t * mid + c)[] = (
+                    dt * vp.unsafe_offset(col + off + c)[]
                 )
         # tmp (m x mid, column-major, rows r >= c) = -L_b coef
         tmp.resize(m * mid, 0)
         var tp = tmp.unsafe_ptr()
         for i in range(m * mid):
-            tp[unsafe_offset=i] = 0
+            tp.unsafe_offset(i)[] = 0
         _sub_product(tp, m, vp.unsafe_offset(dbase + off), dnr, cp, dnc, m, mid)
         for c in range(mid):  # scatter into the target
             var col = base + rmap[c] * nr
             var tc = c * m
             for r in range(c, m):
-                vp[unsafe_offset=col + rmap[r]] += tp[unsafe_offset=tc + r]
+                vp.unsafe_offset(col + rmap[r])[] += tp.unsafe_offset(tc + r)[]
 
     def panel_coef(self, s: Int, j0: Int, j1: Int, cp: _FloatPtr):
         """`cp[t * pw + c] = D_t L[j0 + c, t]` for the columns `t < j0` of
         `s` before the panel `j0..j1` (`pw = j1 - j0`)."""
         var pw = j1 - j0
         var nr = self.height(s)
-        var base = self.val_ptr[unsafe_offset=s]
+        var base = self.val_ptr.unsafe_offset(s)[]
         for t in range(j0):
             var col = base + t * nr
-            var dt = self.vals[unsafe_offset=col + t]
+            var dt = self.vals.unsafe_offset(col + t)[]
             for c in range(pw):
-                cp[unsafe_offset=t * pw + c] = (
-                    dt * self.vals[unsafe_offset=col + j0 + c]
+                cp.unsafe_offset(t * pw + c)[] = (
+                    dt * self.vals.unsafe_offset(col + j0 + c)[]
                 )
 
     def panel_update(
@@ -1143,7 +1144,7 @@ struct _Frame(Copyable, Movable):
         if j0 == 0 or lo >= hi:
             return
         var nr = self.height(s)
-        var base = self.val_ptr[unsafe_offset=s]
+        var base = self.val_ptr.unsafe_offset(s)[]
         _sub_product(
             self.vals.unsafe_offset(base + j0 * nr + lo),
             nr,
@@ -1165,19 +1166,19 @@ struct _Frame(Copyable, Movable):
         if lo >= hi:
             return
         var nr = self.height(s)
-        var base = self.val_ptr[unsafe_offset=s]
+        var base = self.val_ptr.unsafe_offset(s)[]
         var vp = self.vals
         for j in range(j0, j1):
             var cj = base + j * nr
             for c in range(j0, j):
                 var cc = base + c * nr
-                var ljc = vp[unsafe_offset=cc + j]
+                var ljc = vp.unsafe_offset(cc + j)[]
                 if ljc == 0:
                     continue
-                _axpy(vp, cj, cc, lo, hi, vp[unsafe_offset=cc + c] * ljc)
-            var inv = 1 / vp[unsafe_offset=cj + j]
+                _axpy(vp, cj, cc, lo, hi, vp.unsafe_offset(cc + c)[] * ljc)
+            var inv = 1 / vp.unsafe_offset(cj + j)[]
             for r in range(lo, hi):
-                vp[unsafe_offset=cj + r] *= inv
+                vp.unsafe_offset(cj + r)[] *= inv
 
     def factor_diagonal(
         self, s: Int, j0: Int, j1: Int, cp: _FloatPtr, mut w: _Worker
@@ -1187,27 +1188,27 @@ struct _Frame(Copyable, Movable):
         Returns False, with the pivot in `w.bad`, `w.bad_d`, if one is
         zero or not finite."""
         self.panel_update(s, j0, j1, j0, j1, cp)
-        var s0 = self.begin[unsafe_offset=s]
+        var s0 = self.begin.unsafe_offset(s)[]
         var nr = self.height(s)
-        var base = self.val_ptr[unsafe_offset=s]
+        var base = self.val_ptr.unsafe_offset(s)[]
         var vp = self.vals
         for j in range(j0, j1):
             var cj = base + j * nr
             # column j -= L[:, c] d_c L[j, c] for c in j0..j, rows j..j1
             for c in range(j0, j):
                 var cc = base + c * nr
-                var ljc = vp[unsafe_offset=cc + j]
+                var ljc = vp.unsafe_offset(cc + j)[]
                 if ljc == 0:
                     continue
-                _axpy(vp, cj, cc, j, j1, vp[unsafe_offset=cc + c] * ljc)
+                _axpy(vp, cj, cc, j, j1, vp.unsafe_offset(cc + c)[] * ljc)
             var k = s0 + j
-            var d = vp[unsafe_offset=cj + j]
+            var d = vp.unsafe_offset(cj + j)[]
             var delta = self.regularization
             if delta > 0:
                 if self.has_signs:
-                    var sg = self.signs[
-                        unsafe_offset=self.perm[unsafe_offset=k]
-                    ]
+                    var sg = self.signs.unsafe_offset(
+                        self.perm.unsafe_offset(k)[]
+                    )[]
                     if sg > 0 and d <= delta:
                         d = delta
                         w.regularized += 1
@@ -1221,11 +1222,11 @@ struct _Frame(Copyable, Movable):
                 w.bad = k
                 w.bad_d = d
                 return False
-            vp[unsafe_offset=cj + j] = d
-            self.diag_at[unsafe_offset=k] = cj + j
+            vp.unsafe_offset(cj + j)[] = d
+            self.diag_at.unsafe_offset(k)[] = cj + j
             var inv = 1 / d
             for r in range(j + 1, j1):
-                vp[unsafe_offset=cj + r] *= inv
+                vp.unsafe_offset(cj + r)[] *= inv
         return True
 
 
@@ -1244,8 +1245,8 @@ def _axpy(vp: _FloatPtr, cj: Int, cc: Int, lo: Int, hi: Int, w: Float64):
         )
         r += _w
     while r < hi:
-        vp[unsafe_offset=cj + r] = vp[unsafe_offset=cc + r].fma(
-            -w, vp[unsafe_offset=cj + r]
+        vp.unsafe_offset(cj + r)[] = vp.unsafe_offset(cc + r)[].fma(
+            -w, vp.unsafe_offset(cj + r)[]
         )
         r += 1
 
@@ -1281,8 +1282,8 @@ def _factor_supernode(f: _Frame, s: Int, mut w: _Worker) -> Bool:
     var nr = f.height(s)
     f.mark(s, g)
     f.scatter(s, 0, nc, g)
-    for q in range(f.dptr[unsafe_offset=s], f.dptr[unsafe_offset=s + 1]):
-        f.update(f.desc[unsafe_offset=q], s, 0, nc, g, w.rmap, w.tmp, w.coef)
+    for q in range(f.dptr.unsafe_offset(s)[], f.dptr.unsafe_offset(s + 1)[]):
+        f.update(f.desc.unsafe_offset(q)[], s, 0, nc, g, w.rmap, w.tmp, w.coef)
     for j0 in range(0, nc, _panel):
         var j1 = min(j0 + _panel, nc)
         w.coef.resize(j0 * (j1 - j0), 0)
@@ -1564,7 +1565,7 @@ def _run_task(
     """Run one task of `_Tasks` (`cp`: the supernode's panel coefficients).
     Returns False on a failed pivot."""
     if kind == _subtree:
-        for t in range(first[unsafe_offset=s], s + 1):
+        for t in range(first.unsafe_offset(s)[], s + 1):
             if not _factor_supernode(f, t, w):
                 return False
         return True
@@ -1574,8 +1575,12 @@ def _run_task(
         var g = _ints(w.g2l)
         f.mark(s, g)
         f.scatter(s, a, b, g)
-        for q in range(f.dptr[unsafe_offset=s], f.dptr[unsafe_offset=s + 1]):
-            f.update(f.desc[unsafe_offset=q], s, a, b, g, w.rmap, w.tmp, w.coef)
+        for q in range(
+            f.dptr.unsafe_offset(s)[], f.dptr.unsafe_offset(s + 1)[]
+        ):
+            f.update(
+                f.desc.unsafe_offset(q)[], s, a, b, g, w.rmap, w.tmp, w.coef
+            )
         return True
     var buf = cp.unsafe_offset(((a // _panel) % 2) * f.cols(s) * _panel)
     if kind == _diag:
@@ -1611,9 +1616,11 @@ def _factor_all(
     if m > 0:
         var state = List[Int64](length=2, fill=0)  # next task, failed
         var reg = List[Int](length=T, fill=0)
-        var sp = state.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
+        var sp = state.unsafe_ptr().unsafe_origin_cast[
+            MutUnsafeUntrackedOrigin
+        ]()
         var pp = tasks.pending.unsafe_ptr().unsafe_origin_cast[
-            MutUntrackedOrigin
+            MutUnsafeUntrackedOrigin
         ]()
         var regp = _ints(reg)
         var kp = _ints(tasks.kind)
@@ -1661,26 +1668,28 @@ def _factor_all(
                         break
                 if not ready or Atomic[Int64].load(failed) != 0:
                     break
-                var s = np[unsafe_offset=i]
+                var s = np.unsafe_offset(i)[]
                 if not _run_task(
                     f,
                     w,
-                    kp[unsafe_offset=i],
+                    kp.unsafe_offset(i)[],
                     s,
-                    ap[unsafe_offset=i],
-                    bp[unsafe_offset=i],
-                    cp[unsafe_offset=i],
-                    dp[unsafe_offset=i],
+                    ap.unsafe_offset(i)[],
+                    bp.unsafe_offset(i)[],
+                    cp.unsafe_offset(i)[],
+                    dp.unsafe_offset(i)[],
                     firstp,
-                    coefp.unsafe_offset(coefat[unsafe_offset=s]),
+                    coefp.unsafe_offset(coefat.unsafe_offset(s)[]),
                 ):
                     Atomic[Int64].store(failed, 1)
                     break
-                for e in range(sup[unsafe_offset=i], sup[unsafe_offset=i + 1]):
+                for e in range(
+                    sup.unsafe_offset(i)[], sup.unsafe_offset(i + 1)[]
+                ):
                     _ = Atomic[Int64].fetch_add(
-                        pp.unsafe_offset(sucp[unsafe_offset=e]), -1
+                        pp.unsafe_offset(sucp.unsafe_offset(e)[]), -1
                     )
-            regp[unsafe_offset=chunk] = w.regularized
+            regp.unsafe_offset(chunk)[] = w.regularized
 
         parallel_ranges(T, 0, worker)
         _ = tasks^  # its storage was used through untracked pointers

@@ -775,7 +775,7 @@ var ptr = out.unsafe_ptr()
 
 def body(chunk: Int, lo: Int, hi: Int) {ptr}:
     for i in range(lo, hi):
-        ptr[unsafe_offset=i] = Float64(i) * 2.0
+        ptr.unsafe_offset(i)[] = Float64(i) * 2.0
 
 parallel_ranges(n, 50_000, body, memory_bound=True)
 ```

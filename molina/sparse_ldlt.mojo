@@ -513,13 +513,16 @@ struct SparseLDLT(LinearOperator, Movable):
         for k in range(n):
             y[k] = b.unsafe_get(self.perm[k])
         self._solve_columns(
-            y.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin](), 0, 1
+            y.unsafe_ptr().unsafe_origin_cast[MutUnsafeUntrackedOrigin](), 0, 1
         )
         for k in range(n):
             out.unsafe_set(self.perm[k], y[k])
 
     def _solve_columns(
-        self, Y: Pointer[Float64, MutUntrackedOrigin], c_lo: Int, c_hi: Int
+        self,
+        Y: Pointer[Float64, MutUnsafeUntrackedOrigin],
+        c_lo: Int,
+        c_hi: Int,
     ):
         """`Y[:, c] = (L D L^T)^-1 Y[:, c]` for columns `c_lo..c_hi` of a
         column-major `n`-row `Y`, in the permuted numbering. Each column of
@@ -534,23 +537,25 @@ struct SparseLDLT(LinearOperator, Movable):
             var hi = self._Lp[j + 1]
             for c in range(c_lo, c_hi):
                 var y = Y.unsafe_offset(c * n)
-                var yj = y[unsafe_offset=j]
+                var yj = y.unsafe_offset(j)[]
                 if yj != 0:
                     for p in range(lo, hi):
-                        y[unsafe_offset=self._Li[p]] -= self._Lx[p] * yj
+                        y.unsafe_offset(self._Li[p])[] -= self._Lx[p] * yj
         for c in range(c_lo, c_hi):  # D
             var y = Y.unsafe_offset(c * n)
             for j in range(n):
-                y[unsafe_offset=j] = y[unsafe_offset=j] / self._Lx[self._Lp[j]]
+                y.unsafe_offset(j)[] = (
+                    y.unsafe_offset(j)[] / self._Lx[self._Lp[j]]
+                )
         for j in range(n - 1, -1, -1):  # L^T
             var lo = self._Lp[j] + 1
             var hi = self._Lp[j + 1]
             for c in range(c_lo, c_hi):
                 var y = Y.unsafe_offset(c * n)
-                var s = y[unsafe_offset=j]
+                var s = y.unsafe_offset(j)[]
                 for p in range(lo, hi):
-                    s -= self._Lx[p] * y[unsafe_offset=self._Li[p]]
-                y[unsafe_offset=j] = s
+                    s -= self._Lx[p] * y.unsafe_offset(self._Li[p])[]
+                y.unsafe_offset(j)[] = s
 
     def solve(self, b: RealArray) raises -> RealArray:
         """Solve `A x = b`, or `A X = B` for an `n x m` array `B`.
@@ -604,10 +609,10 @@ struct SparseLDLT(LinearOperator, Movable):
         # by columns: the permuted right-hand side or correction, and x
         var Y = List[Float64](unsafe_uninit_length=n * m)
         var Xc = List[Float64](unsafe_uninit_length=n * m)
-        var Yp = Y.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
-        var Xp = Xc.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
-        var Bp = B.unsafe_ptr().unsafe_origin_cast[ImmUntrackedOrigin]()
-        var Op = X.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
+        var Yp = Y.unsafe_ptr().unsafe_origin_cast[MutUnsafeUntrackedOrigin]()
+        var Xp = Xc.unsafe_ptr().unsafe_origin_cast[MutUnsafeUntrackedOrigin]()
+        var Bp = B.unsafe_ptr().unsafe_origin_cast[ImmUnsafeUntrackedOrigin]()
+        var Op = X.unsafe_ptr().unsafe_origin_cast[MutUnsafeUntrackedOrigin]()
         var work = Float64(self.stored_entries()) + Float64(
             self.refinement_steps
         ) * Float64(self.stored_entries() + self._A.nnz())
@@ -625,10 +630,10 @@ struct SparseLDLT(LinearOperator, Movable):
 
     def _solve_block(
         self,
-        B: Pointer[Float64, ImmUntrackedOrigin],
-        X: Pointer[Float64, MutUntrackedOrigin],
-        Xc: Pointer[Float64, MutUntrackedOrigin],
-        Y: Pointer[Float64, MutUntrackedOrigin],
+        B: Pointer[Float64, ImmUnsafeUntrackedOrigin],
+        X: Pointer[Float64, MutUnsafeUntrackedOrigin],
+        Xc: Pointer[Float64, MutUnsafeUntrackedOrigin],
+        Y: Pointer[Float64, MutUnsafeUntrackedOrigin],
         m: Int,
         c_lo: Int,
         c_hi: Int,
@@ -645,13 +650,13 @@ struct SparseLDLT(LinearOperator, Movable):
         for c in range(c_lo, c_hi):
             var y = Y.unsafe_offset(c * n)
             for k in range(n):
-                y[unsafe_offset=k] = B[unsafe_offset=self.perm[k] * m + c]
+                y.unsafe_offset(k)[] = B.unsafe_offset(self.perm[k] * m + c)[]
         self._solve_columns(Y, c_lo, c_hi)
         for c in range(c_lo, c_hi):
             var y = Y.unsafe_offset(c * n)
             var x = Xc.unsafe_offset(c * n)
             for k in range(n):
-                x[unsafe_offset=self.perm[k]] = y[unsafe_offset=k]
+                x.unsafe_offset(self.perm[k])[] = y.unsafe_offset(k)[]
         for _ in range(self.refinement_steps):
             for c in range(c_lo, c_hi):
                 var y = Y.unsafe_offset(c * n)
@@ -659,14 +664,14 @@ struct SparseLDLT(LinearOperator, Movable):
                 for i in range(n):
                     var s: Float64 = 0
                     for p in range(
-                        ip[unsafe_offset=i], ip[unsafe_offset=i + 1]
+                        ip.unsafe_offset(i)[], ip.unsafe_offset(i + 1)[]
                     ):
                         s += (
-                            dv[unsafe_offset=p]
-                            * x[unsafe_offset=ix[unsafe_offset=p]]
+                            dv.unsafe_offset(p)[]
+                            * x.unsafe_offset(ix.unsafe_offset(p)[])[]
                         )
-                    y[unsafe_offset=self._perm_inv[i]] = (
-                        B[unsafe_offset=i * m + c] - s
+                    y.unsafe_offset(self._perm_inv[i])[] = (
+                        B.unsafe_offset(i * m + c)[] - s
                     )
             self._solve_columns(Y, c_lo, c_hi)
             for c in range(c_lo, c_hi):
@@ -674,11 +679,13 @@ struct SparseLDLT(LinearOperator, Movable):
                 var x = Xc.unsafe_offset(c * n)
                 for k in range(n):
                     var i = self.perm[k]
-                    x[unsafe_offset=i] = x[unsafe_offset=i] + y[unsafe_offset=k]
+                    x.unsafe_offset(i)[] = (
+                        x.unsafe_offset(i)[] + y.unsafe_offset(k)[]
+                    )
         for c in range(c_lo, c_hi):
             var x = Xc.unsafe_offset(c * n)
             for i in range(n):
-                X[unsafe_offset=i * m + c] = x[unsafe_offset=i]
+                X.unsafe_offset(i * m + c)[] = x.unsafe_offset(i)[]
 
     def apply_into(self, x: RealArray, mut y: RealArray) raises:
         """`y = A^-1 x`, as `solve`.

@@ -29,9 +29,9 @@ def test_parallel_ranges_covers_once() raises:
     var sp = seen.unsafe_ptr()
 
     def body(chunk: Int, lo: Int, hi: Int) {hp, sp}:
-        sp[unsafe_offset=chunk] += 1
+        sp.unsafe_offset(chunk)[] += 1
         for i in range(lo, hi):
-            hp[unsafe_offset=i] += 1
+            hp.unsafe_offset(i)[] += 1
 
     parallel_ranges(n, 0, body)
     for h in hits:

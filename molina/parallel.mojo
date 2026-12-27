@@ -23,7 +23,7 @@ var op = out.unsafe_ptr()
 
 def body(chunk: Int, lo: Int, hi: Int) {op}:
     for i in range(lo, hi):
-        op[unsafe_offset=i] = Float64(i) * 2
+        op.unsafe_offset(i)[] = Float64(i) * 2
 
 parallel_ranges(n, 50_000, body)
 ```
@@ -208,7 +208,7 @@ comptime _tids = 512
 """The workers' thread ids, one word each (at most one per logical core)."""
 
 comptime _Entry = def(Int, Int) thin -> None
-comptime _Handle = Optional[Pointer[NoneType, MutUntrackedOrigin]]
+comptime _Handle = Optional[Pointer[NoneType, MutUnsafeUntrackedOrigin]]
 """The pool as the runtime's globals hold it."""
 
 
@@ -219,7 +219,7 @@ def _new_pool() -> _Handle:
     var bytes = _tids + 8 * num_logical_cores()
     var addr = external_call["aligned_alloc", Int](128, bytes)
     _ = external_call["memset", Int](addr, 0, bytes)
-    return _at[NoneType](addr).unsafe_origin_cast[MutUntrackedOrigin]()
+    return _at[NoneType](addr).unsafe_origin_cast[MutUnsafeUntrackedOrigin]()
 
 
 def _stop_pool(pool: _Handle):

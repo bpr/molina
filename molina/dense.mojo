@@ -1082,10 +1082,10 @@ def _rotate_rows(mut V: List[Float64], n: Int, i: Int, c: Float64, s: Float64):
         p.unsafe_store(a + k, c * x - s * y)
         k += _w
     while k < n:
-        var x = p[unsafe_offset=a + k]
-        var y = p[unsafe_offset=b + k]
-        p[unsafe_offset=b + k] = s * x + c * y
-        p[unsafe_offset=a + k] = c * x - s * y
+        var x = p.unsafe_offset(a + k)[]
+        var y = p.unsafe_offset(b + k)[]
+        p.unsafe_offset(b + k)[] = s * x + c * y
+        p.unsafe_offset(a + k)[] = c * x - s * y
         k += 1
 
 

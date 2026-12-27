@@ -65,7 +65,7 @@ def test_parallel_ranges_cover() raises:
 
     def body(c: Int, lo: Int, hi: Int) {p}:
         for i in range(lo, hi):
-            p[unsafe_offset=i] += 1
+            p.unsafe_offset(i)[] += 1
 
     for _ in range(10):
         parallel_ranges(n, 0, body)
