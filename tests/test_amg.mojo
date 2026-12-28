@@ -6,6 +6,7 @@ from std.testing import (
     assert_true,
 )
 
+from molina import LinalgError
 from molina.amg import (
     Relaxation,
     SmoothedAggregation,
@@ -171,19 +172,19 @@ def test_small_matrices_are_factored() raises:
 
 
 def test_errors() raises:
-    with assert_raises(contains="the matrix is 2 x 3"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .shape):
         _ = SmoothedAggregation(CSRMatrix(2, 3))
     var K = _dirichlet_laplacian("10x10")
-    with assert_raises(contains="strength must be in (0, 1)"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .value):
         _ = SmoothedAggregation(K, strength=1.5)
-    with assert_raises(contains="must be positive"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .value):
         _ = SmoothedAggregation(K, degree=0)
     var negative = K * -1.0
-    with assert_raises(contains="diagonal entry 0 is"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .not_definite):
         _ = SmoothedAggregation(negative, coarse_size=10)
     var amg = SmoothedAggregation(K, coarse_size=10)
     var y = real_vector(3)
-    with assert_raises(contains="vectors of length 3 and 3"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .shape):
         amg.apply_into(real_vector(3), y)
 
 

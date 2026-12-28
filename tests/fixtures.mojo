@@ -1,6 +1,7 @@
 """The tests' matrices: Whitney-form matrices on Kuhn grids, exported from
 MojoDEC into `tests/data/matrices/` (see the README there)."""
 
+from molina.errors import LinalgError
 from molina.real_array import RealArray
 from molina.sparse import CSRMatrix
 from molina.utils import real_array, real_vector
@@ -42,7 +43,7 @@ def matrix(name: String) raises -> CSRMatrix:
     return CSRMatrix(nrows, ncols, indptr^, indices^, data^)
 
 
-def uniform(rows: Int, cols: Int, seed: UInt64) raises -> RealArray:
+def uniform(rows: Int, cols: Int, seed: UInt64) raises LinalgError -> RealArray:
     """A `rows x cols` array of uniform values in [0, 1) from a
     linear congruential generator; `cols = 0` gives a vector."""
     var a = real_vector(rows) if cols == 0 else real_array(rows, cols)

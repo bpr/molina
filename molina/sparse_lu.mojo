@@ -45,6 +45,7 @@ serial.
 
 from std.math import isfinite, isnan
 
+from molina.errors import LinalgError
 from molina.operator import LinearOperator
 from molina.ordering import amd_ordering
 from molina.sparse import CSRMatrix
@@ -96,7 +97,7 @@ struct SparseLU(LinearOperator, Movable):
         perm: Optional[List[Int]] = None,
         pivot_threshold: Float64 = 0.1,
         refinement_steps: Int = 1,
-    ) raises:
+    ) raises LinalgError:
         """Factor `A`.
 
         Args:
@@ -119,11 +120,15 @@ struct SparseLU(LinearOperator, Movable):
         """
         var n = A.nrows
         if A.ncols != n:
-            raise Error(String("SparseLU: the matrix is ", n, " x ", A.ncols))
+            raise LinalgError(
+                .shape, String("SparseLU: the matrix is ", n, " x ", A.ncols)
+            )
         if not (pivot_threshold > 0 and pivot_threshold <= 1):
-            raise Error("SparseLU: pivot_threshold must be in (0, 1]")
+            raise LinalgError(
+                .value, "SparseLU: pivot_threshold must be in (0, 1]"
+            )
         if refinement_steps < 0:
-            raise Error("SparseLU: refinement_steps must be >= 0")
+            raise LinalgError(.value, "SparseLU: refinement_steps must be >= 0")
         self.n = n
         self.pivot_threshold = pivot_threshold
         self.refinement_steps = refinement_steps
@@ -207,7 +212,8 @@ struct SparseLU(LinearOperator, Movable):
                     Ui.append(row_perm_inv[i])
                     Ux.append(x[i])
             if pivot == n:
-                raise Error(
+                raise LinalgError(
+                    .singular,
                     String(
                         "SparseLU: column ",
                         pj,
@@ -217,7 +223,7 @@ struct SparseLU(LinearOperator, Movable):
                             "-th) has no pivot; the matrix is structurally"
                             " singular"
                         ),
-                    )
+                    ),
                 )
             if (
                 pivot_threshold < 1
@@ -228,7 +234,8 @@ struct SparseLU(LinearOperator, Movable):
                 pivot = pj
             var x_piv = x[pivot]
             if x_piv == 0 or not isfinite(x_piv):
-                raise Error(
+                raise LinalgError(
+                    .singular,
                     String(
                         "SparseLU: pivot ",
                         j,
@@ -237,7 +244,7 @@ struct SparseLU(LinearOperator, Movable):
                         " of the matrix) is ",
                         x_piv,
                         "; the matrix is singular",
-                    )
+                    ),
                 )
             var x_piv_inv = 1 / x_piv
             row_perm_inv[pivot] = j
@@ -314,7 +321,7 @@ struct SparseLU(LinearOperator, Movable):
         for k in range(n):
             out.unsafe_set(self.perm[k], w[k])
 
-    def solve(self, b: RealArray) raises -> RealArray:
+    def solve(self, b: RealArray) raises LinalgError -> RealArray:
         """Solve `A x = b`, or `A X = B` for an `n x m` array `B` (column
         by column).
 
@@ -333,13 +340,14 @@ struct SparseLU(LinearOperator, Movable):
         """
         if b.ndim == 2:
             if b.rows() != self.n:
-                raise Error(
+                raise LinalgError(
+                    .shape,
                     String(
                         "SparseLU.solve: B has ",
                         b.rows(),
                         " rows, not ",
                         self.n,
-                    )
+                    ),
                 )
             var m = b.cols()
             var X = real_array(self.n, m)
@@ -353,16 +361,17 @@ struct SparseLU(LinearOperator, Movable):
                     X.unsafe_set(i * m + c, xc.unsafe_get(i))
             return X^
         if b.size != self.n:
-            raise Error(
+            raise LinalgError(
+                .shape,
                 String(
                     "SparseLU.solve: b has length ", b.size, ", not ", self.n
-                )
+                ),
             )
         var x = real_vector(self.n)
         self.apply_into(b, x)
         return x^
 
-    def apply_into(self, x: RealArray, mut y: RealArray) raises:
+    def apply_into(self, x: RealArray, mut y: RealArray) raises LinalgError:
         """`y = A^-1 x`, as `solve`.
 
         Args:
@@ -373,7 +382,8 @@ struct SparseLU(LinearOperator, Movable):
             If `x` or `y` does not have length `n`.
         """
         if x.size != self.n or y.size != self.n:
-            raise Error(
+            raise LinalgError(
+                .shape,
                 String(
                     "SparseLU.solve: vectors of length ",
                     x.size,
@@ -381,7 +391,7 @@ struct SparseLU(LinearOperator, Movable):
                     y.size,
                     " for n = ",
                     self.n,
-                )
+                ),
             )
         self._solve_factored(x, y)
         var r = real_vector(self.n)

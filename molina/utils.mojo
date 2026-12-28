@@ -21,10 +21,11 @@ print(dot(x, y))                        # 34.0
 
 from std.math import sqrt
 
+from molina.errors import LinalgError
 from molina.real_array import RealArray
 
 
-def real_array(rows: Int, cols: Int) raises -> RealArray:
+def real_array(rows: Int, cols: Int) raises LinalgError -> RealArray:
     """A zero-filled `rows x cols` real array.
 
     Args:
@@ -40,7 +41,7 @@ def real_array(rows: Int, cols: Int) raises -> RealArray:
     return RealArray.zeros(rows, cols)
 
 
-def real_vector(n: Int) raises -> RealArray:
+def real_vector(n: Int) raises LinalgError -> RealArray:
     """A zero-filled 1-D real array of length `n`.
 
     Args:
@@ -55,7 +56,9 @@ def real_vector(n: Int) raises -> RealArray:
     return RealArray.zeros(n)
 
 
-def real_array_from_rows(rows: List[List[Float64]]) raises -> RealArray:
+def real_array_from_rows(
+    rows: List[List[Float64]],
+) raises LinalgError -> RealArray:
     """Build a real array from nested lists of equal length.
 
     Args:
@@ -72,13 +75,13 @@ def real_array_from_rows(rows: List[List[Float64]]) raises -> RealArray:
     var a = real_array(len(rows), cols)
     for i in range(len(rows)):
         if len(rows[i]) != cols:
-            raise Error("real_array_from_rows: ragged rows")
+            raise LinalgError(.shape, "real_array_from_rows: ragged rows")
         for j in range(cols):
             a.unsafe_set(i * cols + j, rows[i][j])
     return a^
 
 
-def probe_vector(n: Int, seed: UInt64) raises -> RealArray:
+def probe_vector(n: Int, seed: UInt64) raises LinalgError -> RealArray:
     """A fixed, irregular vector with entries in [-1, 1), for checks and
     estimates that need a start vector with no special structure (the
     symmetry check of `cg`, the norm estimates of `EighResult.residuals`).
@@ -101,7 +104,9 @@ def probe_vector(n: Int, seed: UInt64) raises -> RealArray:
     return x^
 
 
-def real_vector_from_list(values: List[Float64]) raises -> RealArray:
+def real_vector_from_list(
+    values: List[Float64],
+) raises LinalgError -> RealArray:
     """Build a 1-D real array from a list.
 
     Args:
@@ -203,7 +208,7 @@ def axpy(alpha: Float64, x: RealArray, mut y: RealArray):
         i += 1
 
 
-def scaled(x: RealArray, alpha: Float64) raises -> RealArray:
+def scaled(x: RealArray, alpha: Float64) raises LinalgError -> RealArray:
     """A copy of `x` multiplied by `alpha`.
 
     Args:

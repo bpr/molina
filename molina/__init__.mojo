@@ -27,6 +27,7 @@ Modules
 -------
 - `real_array`, `utils`: `RealArray` and its builders and level-1
   kernels (`dot`, `norm2`, `axpy`).
+- `errors`: `LinalgError`, which everything here raises, and its kinds.
 - `operator`, `diagonal`, `sparse`, `index_set`: the operator traits,
   `DiagonalOperator`, `CSRMatrix`, and the `IndexSet` trait that row
   selection takes.
@@ -41,9 +42,10 @@ Modules
   pool (`MOLINA_NUM_THREADS` caps them).
 """
 
-comptime __version__: String = "0.1.2"
+comptime __version__: String = "0.2.0"
 """The molina version."""
 
+from molina.errors import LinalgError, LinalgErrorKind
 from molina.real_array import RealArray
 from molina.utils import (
     axpy,

@@ -32,6 +32,7 @@ coarsest level is factored (`SparseCholesky`).
 
 from std.math import isfinite, sqrt
 
+from molina.errors import LinalgError
 from molina.operator import LinearOperator, Preconditioner
 from molina.sparse import CSRMatrix
 from molina.utils import RealArray, real_vector
@@ -216,7 +217,7 @@ def _smoothed_prolongation(
     return P^
 
 
-def _lambda_max(A: CSRMatrix, diag: RealArray) raises -> Float64:
+def _lambda_max(A: CSRMatrix, diag: RealArray) raises LinalgError -> Float64:
     """`lambda_max(D^-1 A)`: 10 Jacobi-CG steps' largest Ritz value, or
     Gershgorin's bound when CG breaks down (a semidefinite `A`)."""
     try:
@@ -303,7 +304,7 @@ struct SmoothedAggregation(Movable, Preconditioner):
         relaxation: Relaxation = Relaxation.chebyshev,
         degree: Int = 2,
         sweeps: Int = 1,
-    ) raises:
+    ) raises LinalgError:
         """Build the hierarchy.
 
         Args:
@@ -326,15 +327,23 @@ struct SmoothedAggregation(Movable, Preconditioner):
         """
         var n = A.nrows
         if A.ncols != n:
-            raise Error(
-                String("SmoothedAggregation: the matrix is ", n, " x ", A.ncols)
+            raise LinalgError(
+                .shape,
+                String(
+                    "SmoothedAggregation: the matrix is ", n, " x ", A.ncols
+                ),
             )
         if not (strength > 0 and strength < 1):
-            raise Error("SmoothedAggregation: strength must be in (0, 1)")
+            raise LinalgError(
+                .value, "SmoothedAggregation: strength must be in (0, 1)"
+            )
         if coarse_size < 1 or max_levels < 1 or degree < 1 or sweeps < 1:
-            raise Error(
-                "SmoothedAggregation: coarse_size, max_levels, degree, and"
-                " sweeps must be positive"
+            raise LinalgError(
+                .value,
+                (
+                    "SmoothedAggregation: coarse_size, max_levels, degree, and"
+                    " sweeps must be positive"
+                ),
             )
         self.levels = List[_Level]()
         self.relaxation = relaxation
@@ -349,7 +358,8 @@ struct SmoothedAggregation(Movable, Preconditioner):
             for i in range(diag.size):
                 var d = diag.unsafe_get(i)
                 if not (d > 0) or not isfinite(d):
-                    raise Error(
+                    raise LinalgError(
+                        .not_definite,
                         String(
                             "SmoothedAggregation: diagonal entry ",
                             i,
@@ -358,7 +368,7 @@ struct SmoothedAggregation(Movable, Preconditioner):
                             " on level ",
                             len(self.levels),
                             "; the matrix must be positive definite",
-                        )
+                        ),
                     )
             var agg = _aggregates(current, diag, eps)
             eps *= 0.5
@@ -447,7 +457,7 @@ struct SmoothedAggregation(Movable, Preconditioner):
         )
         return Float64(total) / Float64(max(finest, 1))
 
-    def apply_into(self, x: RealArray, mut y: RealArray) raises:
+    def apply_into(self, x: RealArray, mut y: RealArray) raises LinalgError:
         """`y = B x`, one V-cycle from a zero guess.
 
         Args:
@@ -459,7 +469,8 @@ struct SmoothedAggregation(Movable, Preconditioner):
         """
         var n = self.num_rows()
         if x.size != n or y.size != n:
-            raise Error(
+            raise LinalgError(
+                .shape,
                 String(
                     "SmoothedAggregation: vectors of length ",
                     x.size,
@@ -467,11 +478,11 @@ struct SmoothedAggregation(Movable, Preconditioner):
                     y.size,
                     " for n = ",
                     n,
-                )
+                ),
             )
         y = self._cycle(0, x)
 
-    def _cycle(self, l: Int, b: RealArray) raises -> RealArray:
+    def _cycle(self, l: Int, b: RealArray) raises LinalgError -> RealArray:
         if l == len(self.levels):
             return self._coarse_solve(b)
         ref level = self.levels[l]
@@ -487,7 +498,7 @@ struct SmoothedAggregation(Movable, Preconditioner):
             self._smooth(level, b, x, False)
         return x^
 
-    def _coarse_solve(self, b: RealArray) raises -> RealArray:
+    def _coarse_solve(self, b: RealArray) raises LinalgError -> RealArray:
         if b.size == 0:
             return real_vector(0)
         if self._cholesky:
@@ -496,14 +507,16 @@ struct SmoothedAggregation(Movable, Preconditioner):
 
     def _smooth(
         self, level: _Level, b: RealArray, mut x: RealArray, pre: Bool
-    ) raises:
+    ) raises LinalgError:
         if self.relaxation == Relaxation.gauss_seidel:
             _gauss_seidel(level.A, level.dinv, b, x, forward=pre)
         else:
             _chebyshev(level.A, level.dinv, level.lam, b, x, self.degree)
 
 
-def _residual(A: CSRMatrix, x: RealArray, b: RealArray) raises -> RealArray:
+def _residual(
+    A: CSRMatrix, x: RealArray, b: RealArray
+) raises LinalgError -> RealArray:
     """`b - A x`, by a loop over the product in place: `RealArray`'s `-`
     would allocate a second array."""
     var r = A @ x
@@ -533,7 +546,7 @@ def _chebyshev(
     b: RealArray,
     mut x: RealArray,
     degree: Int,
-) raises:
+) raises LinalgError:
     """`degree` steps of Chebyshev iteration on `D^-1 A x = D^-1 b` for the
     interval `[0.1, 1.1] lam` (Saad, Algorithm 12.1)."""
     var lo = 0.1 * lam

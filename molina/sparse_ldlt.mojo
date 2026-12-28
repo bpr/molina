@@ -40,6 +40,7 @@ MojoDEC's typed factorizations, of operators on cochains, are in
 
 from std.math import isfinite, sqrt
 
+from molina.errors import LinalgError
 from molina.operator import LinearOperator, Preconditioner
 from molina.sparse import CSRMatrix
 from molina.parallel import parallel_ranges
@@ -242,7 +243,7 @@ struct SparseLDLT(LinearOperator, Movable):
         regularization: Float64 = 0,
         refinement_steps: Int = 1,
         layout: FactorLayout = FactorLayout.auto,
-    ) raises:
+    ) raises LinalgError:
         """Factor `A`.
 
         Args:
@@ -276,23 +277,29 @@ struct SparseLDLT(LinearOperator, Movable):
         """
         var n = A.nrows
         if A.ncols != n:
-            raise Error(String("SparseLDLT: the matrix is ", n, " x ", A.ncols))
+            raise LinalgError(
+                .shape, String("SparseLDLT: the matrix is ", n, " x ", A.ncols)
+            )
         if not (regularization >= 0) or not isfinite(regularization):
-            raise Error("SparseLDLT: regularization must be >= 0")
+            raise LinalgError(.value, "SparseLDLT: regularization must be >= 0")
         if refinement_steps < 0:
-            raise Error("SparseLDLT: refinement_steps must be >= 0")
+            raise LinalgError(
+                .value, "SparseLDLT: refinement_steps must be >= 0"
+            )
         if signs:
             ref sg = signs.value()
             if len(sg) != n:
-                raise Error(
-                    String("SparseLDLT: ", len(sg), " signs for ", n, " rows")
+                raise LinalgError(
+                    .shape,
+                    String("SparseLDLT: ", len(sg), " signs for ", n, " rows"),
                 )
             for i in range(n):
                 if sg[i] != 1 and sg[i] != -1:
-                    raise Error(
+                    raise LinalgError(
+                        .value,
                         String(
                             "SparseLDLT: sign ", i, " is ", sg[i], ", not +-1"
-                        )
+                        ),
                     )
         _require_symmetric_entries(A)
         self.n = n
@@ -422,7 +429,8 @@ struct SparseLDLT(LinearOperator, Movable):
                     d = -delta if d < 0 else delta
                     self.num_regularized += 1
             if d == 0 or not isfinite(d):
-                raise Error(
+                raise LinalgError(
+                    .singular,
                     String(
                         "SparseLDLT: pivot ",
                         k,
@@ -434,7 +442,7 @@ struct SparseLDLT(LinearOperator, Movable):
                             "; the matrix is singular, or needs another"
                             " ordering or regularization"
                         ),
-                    )
+                    ),
                 )
             self._Lx[self._Lp[k]] = d
 
@@ -557,7 +565,7 @@ struct SparseLDLT(LinearOperator, Movable):
                     s -= self._Lx[p] * y.unsafe_offset(self._Li[p])[]
                 y.unsafe_offset(j)[] = s
 
-    def solve(self, b: RealArray) raises -> RealArray:
+    def solve(self, b: RealArray) raises LinalgError -> RealArray:
         """Solve `A x = b`, or `A X = B` for an `n x m` array `B`.
 
         After the triangular solves, `refinement_steps` steps of
@@ -583,16 +591,17 @@ struct SparseLDLT(LinearOperator, Movable):
         if b.ndim == 2:
             return self._solve_many(b)
         if b.size != self.n:
-            raise Error(
+            raise LinalgError(
+                .shape,
                 String(
                     "SparseLDLT.solve: b has length ", b.size, ", not ", self.n
-                )
+                ),
             )
         var x = real_vector(self.n)
         self.apply_into(b, x)
         return x^
 
-    def _solve_many(self, B: RealArray) raises -> RealArray:
+    def _solve_many(self, B: RealArray) raises LinalgError -> RealArray:
         """`solve` for an `n x m` `B`: `_solve_block` on all `m` columns,
         split into blocks of columns across the physical cores when the
         work is large enough (`MOLINA_NUM_THREADS` caps them). The bits do
@@ -600,8 +609,9 @@ struct SparseLDLT(LinearOperator, Movable):
         var n = self.n
         var m = B.cols()
         if B.rows() != n:
-            raise Error(
-                String("SparseLDLT.solve: B has ", B.rows(), " rows, not ", n)
+            raise LinalgError(
+                .shape,
+                String("SparseLDLT.solve: B has ", B.rows(), " rows, not ", n),
             )
         var X = real_array(n, m)
         if n == 0 or m == 0:
@@ -687,7 +697,7 @@ struct SparseLDLT(LinearOperator, Movable):
             for i in range(n):
                 X.unsafe_offset(i * m + c)[] = x.unsafe_offset(i)[]
 
-    def apply_into(self, x: RealArray, mut y: RealArray) raises:
+    def apply_into(self, x: RealArray, mut y: RealArray) raises LinalgError:
         """`y = A^-1 x`, as `solve`.
 
         Args:
@@ -698,7 +708,8 @@ struct SparseLDLT(LinearOperator, Movable):
             If `x` or `y` does not have length `n`.
         """
         if x.size != self.n or y.size != self.n:
-            raise Error(
+            raise LinalgError(
+                .shape,
                 String(
                     "SparseLDLT.solve: vectors of length ",
                     x.size,
@@ -706,7 +717,7 @@ struct SparseLDLT(LinearOperator, Movable):
                     y.size,
                     " for n = ",
                     self.n,
-                )
+                ),
             )
         self._solve_factored(x, y)
         var r = real_vector(self.n)
@@ -742,7 +753,7 @@ struct SparseCholesky(Movable, Preconditioner):
         *,
         perm: Optional[List[Int]] = None,
         layout: FactorLayout = FactorLayout.auto,
-    ) raises:
+    ) raises LinalgError:
         """Factor `A`.
 
         Args:
@@ -765,7 +776,8 @@ struct SparseCholesky(Movable, Preconditioner):
         for k in range(F.n):
             var d = F._pivot(k)
             if not d > 0:
-                raise Error(
+                raise LinalgError(
+                    .not_definite,
                     String(
                         "SparseCholesky: pivot ",
                         k,
@@ -774,7 +786,7 @@ struct SparseCholesky(Movable, Preconditioner):
                         " of the matrix) is ",
                         d,
                         "; the matrix is not positive definite",
-                    )
+                    ),
                 )
 
     def num_rows(self) -> Int:
@@ -793,7 +805,7 @@ struct SparseCholesky(Movable, Preconditioner):
         """
         return self.factor.n
 
-    def solve(self, b: RealArray) raises -> RealArray:
+    def solve(self, b: RealArray) raises LinalgError -> RealArray:
         """Solve `A x = b`, or `A X = B` for an `n x m` array `B` (each
         column as `solve` of it alone, bit for bit; see
         `SparseLDLT.solve`).
@@ -810,7 +822,7 @@ struct SparseCholesky(Movable, Preconditioner):
         """
         return self.factor.solve(b)
 
-    def apply_into(self, x: RealArray, mut y: RealArray) raises:
+    def apply_into(self, x: RealArray, mut y: RealArray) raises LinalgError:
         """`y = A^-1 x`.
 
         Args:
@@ -823,7 +835,7 @@ struct SparseCholesky(Movable, Preconditioner):
         self.factor.apply_into(x, y)
 
 
-def cholesky_nonzeros(A: CSRMatrix, perm: List[Int]) raises -> Int:
+def cholesky_nonzeros(A: CSRMatrix, perm: List[Int]) raises LinalgError -> Int:
     """The number of nonzeros `SparseLDLT(A, perm=perm)` would store in
     `L` (its diagonal included), from the elimination tree alone: no
     arithmetic, about the cost of reading `A`.
@@ -847,8 +859,9 @@ def cholesky_nonzeros(A: CSRMatrix, perm: List[Int]) raises -> Int:
     """
     var n = A.nrows
     if A.ncols != n:
-        raise Error(
-            String("cholesky_nonzeros: the matrix is ", n, " x ", A.ncols)
+        raise LinalgError(
+            .shape,
+            String("cholesky_nonzeros: the matrix is ", n, " x ", A.ncols),
         )
     var C = _PermutedLower(
         A, _inverse_permutation(perm, n, "cholesky_nonzeros")
@@ -865,16 +878,19 @@ def cholesky_nonzeros(A: CSRMatrix, perm: List[Int]) raises -> Int:
 
 def _inverse_permutation(
     perm: List[Int], n: Int, who: String
-) raises -> List[Int]:
+) raises LinalgError -> List[Int]:
     """`perm`'s inverse; raises unless it is a permutation of `0..n-1`."""
     if len(perm) != n:
-        raise Error(String(who, ": perm has ", len(perm), " entries for ", n))
+        raise LinalgError(
+            .shape, String(who, ": perm has ", len(perm), " entries for ", n)
+        )
     var inv = List[Int](length=n, fill=_none)
     for k in range(n):
         var i = perm[k]
         if i < 0 or i >= n or inv[i] != _none:
-            raise Error(
-                String(who, ": perm is not a permutation (entry ", k, ")")
+            raise LinalgError(
+                .structure,
+                String(who, ": perm is not a permutation (entry ", k, ")"),
             )
         inv[i] = k
     return inv^
@@ -1038,7 +1054,7 @@ def _ereach(
     return top
 
 
-def _require_symmetric_entries(A: CSRMatrix) raises:
+def _require_symmetric_entries(A: CSRMatrix) raises LinalgError:
     """Raise unless `|a_ij - a_ji| <= 1e-12 max |a|` for every stored entry
     (an entry stored on one side only is compared with zero)."""
     var big: Float64 = 0
@@ -1051,7 +1067,8 @@ def _require_symmetric_entries(A: CSRMatrix) raises:
         for t in range(D.indptr[i], D.indptr[i + 1]):
             var e = abs(D.data[t])
             if not (e <= tol):
-                raise Error(
+                raise LinalgError(
+                    .not_symmetric,
                     String(
                         "SparseLDLT: the matrix is not symmetric (entries (",
                         i,
@@ -1060,5 +1077,5 @@ def _require_symmetric_entries(A: CSRMatrix) raises:
                         ") and its transpose differ by ",
                         e,
                         ")",
-                    )
+                    ),
                 )

@@ -9,6 +9,7 @@ from std.testing import assert_almost_equal, assert_equal, assert_true
 from molina import (
     CSRMatrix,
     CompleteOrthogonalDecomposition,
+    LinalgError,
     LinearOperator,
     RealArray,
     cg,
@@ -37,11 +38,13 @@ struct Laplacian2DOp(LinearOperator, Movable):
     def num_cols(self) -> Int:
         return self.m * self.m
 
-    def apply_into(self, x: RealArray, mut y: RealArray) raises:
+    def apply_into(self, x: RealArray, mut y: RealArray) raises LinalgError:
         var m = self.m
         var n = m * m
         if x.size != n or y.size != n:
-            raise Error("vector length does not match operator size")
+            raise LinalgError(
+                .shape, "vector length does not match operator size"
+            )
         for iy in range(m):
             for ix in range(m):
                 var i = iy * m + ix

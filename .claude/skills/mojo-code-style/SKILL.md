@@ -89,11 +89,12 @@ Bazel.
   tuple; an enum-like struct with `comptime` members rather than a Bool
   or String flag; solvers come from the published mathematics or
   permissively licensed code, never GPL code.
-- **The library raises plain `Error`.** No API declares a typed error
-  yet. Keep existing APIs as they are, and ask the user before
-  introducing a typed error. The typed `assert_raises` overloads can't
-  match `Error`, so tests of these APIs keep using
-  `assert_raises(contains=...)` with the message.
+- **The library raises `LinalgError`** (`molina/errors.mojo`), private
+  functions too: `raise LinalgError(.shape, message)`. Python's errors
+  become `.external` where they enter. Tests check the kind:
+  `assert_raises(check=lambda (e: LinalgError): e.kind == .shape)`. A
+  helper called inside that block must be `raises LinalgError` as well,
+  or the block raises plain `Error` and the check never sees the error.
 - **Python interop.** `molina/real_array.mojo` talks to Python; load the
   `mojo-python-interop` skill there.
 - After changing a public signature, check MojoDEC's forwarders and the

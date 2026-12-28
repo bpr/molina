@@ -35,6 +35,7 @@ also forwards the ones here.
 from std.math import isfinite, sqrt
 
 from molina.diagonal import DiagonalOperator
+from molina.errors import LinalgError
 from molina.sparse import CSRMatrix
 from molina.utils import (
     RealArray,
@@ -62,24 +63,25 @@ struct _Deflation(Movable):
     var GT: CSRMatrix
     var C: SparseCholesky
 
-    def __init__(out self, G: CSRMatrix, M: CSRMatrix) raises:
+    def __init__(out self, G: CSRMatrix, M: CSRMatrix) raises LinalgError:
         self.G = G.copy()
         self.GT = G.transpose()
         var GMG = self.GT @ M @ G
         try:
             self.C = SparseCholesky(GMG)
         except e:
-            raise Error(
+            raise LinalgError(
+                .not_definite,
                 String(
                     (
                         "eigsh: G^T M G is not positive definite (G must have"
                         " full column rank): "
                     ),
                     e,
-                )
+                ),
             )
 
-    def project(self, mut x: RealArray, Mx: RealArray) raises:
+    def project(self, mut x: RealArray, Mx: RealArray) raises LinalgError:
         """`x -= G (G^T M G)^-1 G^T Mx`, with `Mx = M x` given."""
         var c = self.C.solve(self.GT @ Mx)
         axpy(-1.0, self.G @ c, x)
@@ -87,7 +89,7 @@ struct _Deflation(Movable):
 
 def _m_normalize(
     mut v: RealArray, mut Mv: RealArray, M: CSRMatrix
-) raises -> Float64:
+) raises LinalgError -> Float64:
     """Set `Mv = M v`, then scale both to `v^T M v = 1`; returns the norm
     before scaling (0 leaves them)."""
     M.apply_into(v, Mv)
@@ -124,7 +126,7 @@ def _fresh_vector(
     count: Int,
     M: CSRMatrix,
     deflation: Optional[_Deflation],
-) raises -> Bool:
+) raises LinalgError -> Bool:
     """A start vector `M`-orthonormal to `locked`, `V[0:count]`, and
     `range(G)`, in `V[count]` and `MV[count]`; False when none is left (the
     space is spanned)."""
@@ -152,7 +154,7 @@ def eigsh(
     tol: Float64 = 1e-12,
     ncv: Optional[Int] = None,
     max_restarts: Int = 300,
-) raises -> EighResult:
+) raises LinalgError -> EighResult:
     """The `nev` eigenpairs of `K x = lambda M x` with `lambda` nearest
     `sigma`, by shift-invert Lanczos.
 
@@ -221,7 +223,7 @@ def eigsh(
     tol: Float64 = 1e-12,
     ncv: Optional[Int] = None,
     max_restarts: Int = 300,
-) raises -> EighResult:
+) raises LinalgError -> EighResult:
     """`eigsh` with eigenvectors `M`-orthogonal to `range(deflate)`; see the
     overload without it.
 
@@ -256,10 +258,11 @@ def _eigsh(
     tol: Float64,
     ncv: Optional[Int],
     max_restarts: Int,
-) raises -> EighResult:
+) raises LinalgError -> EighResult:
     var n = K.nrows
     if K.ncols != n or M.nrows != n or M.ncols != n:
-        raise Error(
+        raise LinalgError(
+            .shape,
             String(
                 "eigsh: K is ",
                 K.nrows,
@@ -270,13 +273,14 @@ def _eigsh(
                 " x ",
                 M.ncols,
                 "; both must be the same square size",
-            )
+            ),
         )
     if nev < 1 or nev > n:
-        raise Error(String("eigsh: nev = ", nev, " for n = ", n))
+        raise LinalgError(.value, String("eigsh: nev = ", nev, " for n = ", n))
     var m = ncv.value() if ncv else min(n, max(2 * nev + 1, 20))
     if m < nev or m > n or (m == nev and m < n):
-        raise Error(
+        raise LinalgError(
+            .value,
             String(
                 "eigsh: ncv = ",
                 m,
@@ -285,31 +289,32 @@ def _eigsh(
                 ", ",
                 n,
                 "]",
-            )
+            ),
         )
     if not (tol > 0):
-        raise Error("eigsh: tol must be positive")
+        raise LinalgError(.value, "eigsh: tol must be positive")
     if not isfinite(sigma):
-        raise Error("eigsh: sigma must be finite")
+        raise LinalgError(.value, "eigsh: sigma must be finite")
     var deflation = Optional[_Deflation](None)
     if deflate:
         ref G = deflate.value()
         if G.nrows != n:
-            raise Error(
-                String("eigsh: deflate has ", G.nrows, " rows, not ", n)
+            raise LinalgError(
+                .shape, String("eigsh: deflate has ", G.nrows, " rows, not ", n)
             )
         deflation = _Deflation(G, M)
     var F: SparseLDLT
     try:
         F = SparseLDLT(K - M * sigma)
     except e:
-        raise Error(
+        raise LinalgError(
+            .singular,
             String(
                 "eigsh: K - sigma M does not factor at sigma = ",
                 sigma,
                 " (is sigma an eigenvalue? move it): ",
                 e,
-            )
+            ),
         )
 
     # Lanczos converges to one copy of each eigenvalue at a time; further
@@ -323,13 +328,14 @@ def _eigsh(
         F, M, deflation, _Ritz(), nev, m, tol, max_restarts, n, seed
     )
     if len(found.theta) < nev:
-        raise Error(
+        raise LinalgError(
+            .value,
             String(
                 "eigsh: only ",
                 len(found.theta),
                 " eigenpairs exist (deflated space), not ",
                 nev,
-            )
+            ),
         )
     var probe_size = min(nev, _probe)
     var probe_ncv = min(n, max(2 * probe_size + 1, 20))
@@ -423,7 +429,7 @@ def _run(
     max_restarts: Int,
     n: Int,
     mut seed: Int,
-) raises -> _Ritz:
+) raises LinalgError -> _Ritz:
     """Thick-restart Lanczos for the `want` pairs of `OP` with largest
     `|theta|`, `M`-orthogonal to `locked` (and to `range(G)`); fewer when
     that space has fewer dimensions than the basis would need."""
@@ -438,7 +444,10 @@ def _run(
     seed += 1
     if not _fresh_vector(n, seed, locked, V, MV, 0, M, deflation):
         if len(locked.theta) == 0:
-            raise Error("eigsh: M is not positive definite on the start vector")
+            raise LinalgError(
+                .not_definite,
+                "eigsh: M is not positive definite on the start vector",
+            )
         return _Ritz()  # the locked pairs span the space
     var k = 0  # basis vectors kept from the last restart
     var active = m  # basis size; smaller if the space is exhausted
@@ -519,7 +528,8 @@ def _run(
         if converged == want:
             break
         if restart == max_restarts:
-            raise Error(
+            raise LinalgError(
+                .not_converged,
                 String(
                     "eigsh: ",
                     converged,
@@ -528,7 +538,7 @@ def _run(
                     " eigenpairs converged after ",
                     max_restarts,
                     " restarts; raise ncv or max_restarts, or move sigma",
-                )
+                ),
             )
         # thick restart: keep the k best Ritz vectors, then the residual
         k = min(want + (m - want) // 2, m - 1)
@@ -581,7 +591,7 @@ def eigsh(
     tol: Float64 = 1e-12,
     ncv: Optional[Int] = None,
     max_restarts: Int = 300,
-) raises -> EighResult:
+) raises LinalgError -> EighResult:
     """`eigsh` with a diagonal mass matrix, such as a Hodge star; see the
     `CSRMatrix` overload.
 

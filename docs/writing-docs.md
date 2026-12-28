@@ -11,7 +11,9 @@ summary; then any longer description, in Markdown; then the sections
 that apply:
 
 ```mojo
-def cholesky_nonzeros(A: CSRMatrix, perm: List[Int]) raises -> Int:
+def cholesky_nonzeros(
+    A: CSRMatrix, perm: List[Int]
+) raises LinalgError -> Int:
     """The number of nonzeros `SparseLDLT(A, perm=perm)` would store in
     `L` (its diagonal included), from the elimination tree alone.
 

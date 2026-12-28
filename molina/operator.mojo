@@ -29,6 +29,7 @@ A.apply_into(x, y)                             # any LinearOperator
 ```
 """
 
+from molina.errors import LinalgError
 from molina.utils import RealArray, real_vector
 
 
@@ -51,7 +52,7 @@ trait LinearOperator:
         """
         ...
 
-    def apply_into(self, x: RealArray, mut y: RealArray) raises:
+    def apply_into(self, x: RealArray, mut y: RealArray) raises LinalgError:
         """The product `A x`, written into `y` without allocating.
 
         Args:
@@ -106,7 +107,7 @@ struct Identity(Copyable, Movable, Preconditioner):
         """
         return self.n
 
-    def apply_into(self, x: RealArray, mut y: RealArray) raises:
+    def apply_into(self, x: RealArray, mut y: RealArray) raises LinalgError:
         """Copy `x` into `y`.
 
         Args:
@@ -117,7 +118,7 @@ struct Identity(Copyable, Movable, Preconditioner):
             If a length is not `n`.
         """
         if x.size != self.n or y.size != self.n:
-            raise Error("Identity.apply_into: dimension mismatch")
+            raise LinalgError(.shape, "Identity.apply_into: dimension mismatch")
         for i in range(self.n):
             y.unsafe_set(i, x.unsafe_get(i))
 
@@ -151,7 +152,9 @@ struct BlockDiagonal[
     var second: Self.P2
     """The preconditioner of the rest."""
 
-    def __init__(out self, var first: Self.P1, var second: Self.P2) raises:
+    def __init__(
+        out self, var first: Self.P1, var second: Self.P2
+    ) raises LinalgError:
         """Combine two preconditioners.
 
         Args:
@@ -165,7 +168,9 @@ struct BlockDiagonal[
             first.num_rows() != first.num_cols()
             or second.num_rows() != second.num_cols()
         ):
-            raise Error("BlockDiagonal: the blocks must be square")
+            raise LinalgError(
+                .shape, "BlockDiagonal: the blocks must be square"
+            )
         self.first = first^
         self.second = second^
 
@@ -185,7 +190,7 @@ struct BlockDiagonal[
         """
         return self.num_rows()
 
-    def apply_into(self, x: RealArray, mut y: RealArray) raises:
+    def apply_into(self, x: RealArray, mut y: RealArray) raises LinalgError:
         """Apply each block to its part of `x`.
 
         Args:
@@ -198,7 +203,9 @@ struct BlockDiagonal[
         var n1 = self.first.num_rows()
         var n = self.num_rows()
         if x.size != n or y.size != n:
-            raise Error("BlockDiagonal.apply_into: dimension mismatch")
+            raise LinalgError(
+                .shape, "BlockDiagonal.apply_into: dimension mismatch"
+            )
         var x1 = real_vector(n1)
         var x2 = real_vector(n - n1)
         for i in range(n1):

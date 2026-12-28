@@ -25,6 +25,8 @@ print(A[1, 2], A.rows(), A.cols())      # 5.0 2 3
 from std.memory import unsafe_memcpy, unsafe_memset_zero
 from std.python import Python, PythonObject
 
+from molina.errors import LinalgError
+
 
 struct RealArray(Copyable, Movable, Sized, Writable):
     """A C-contiguous vector (`ndim == 1`) or matrix (`ndim == 2`) of
@@ -53,7 +55,7 @@ struct RealArray(Copyable, Movable, Sized, Writable):
 
     def __init__(
         out self, rows: Int, cols: Int, *, var values: List[Float64]
-    ) raises:
+    ) raises LinalgError:
         """A `rows x cols` matrix holding `values` row by row.
 
         `rows * cols` must fit in an `Int`, which is not checked: the size of
@@ -70,9 +72,10 @@ struct RealArray(Copyable, Movable, Sized, Writable):
             length.
         """
         if rows < 0 or cols < 0:
-            raise Error("RealArray: negative dimension")
+            raise LinalgError(.value, "RealArray: negative dimension")
         if len(values) != rows * cols:
-            raise Error(
+            raise LinalgError(
+                .shape,
                 String(
                     "RealArray: ",
                     len(values),
@@ -81,7 +84,7 @@ struct RealArray(Copyable, Movable, Sized, Writable):
                     " x ",
                     cols,
                     " matrix",
-                )
+                ),
             )
         self.size = rows * cols
         self.ndim = 2
@@ -90,7 +93,7 @@ struct RealArray(Copyable, Movable, Sized, Writable):
         self._data = values^
 
     @staticmethod
-    def zeros(n: Int) raises -> Self:
+    def zeros(n: Int) raises LinalgError -> Self:
         """A vector of `n` zeros.
 
         Args:
@@ -103,11 +106,11 @@ struct RealArray(Copyable, Movable, Sized, Writable):
             If `n` is negative.
         """
         if n < 0:
-            raise Error("RealArray: negative length")
+            raise LinalgError(.value, "RealArray: negative length")
         return Self(values=_zeros(n))
 
     @staticmethod
-    def zeros(rows: Int, cols: Int) raises -> Self:
+    def zeros(rows: Int, cols: Int) raises LinalgError -> Self:
         """A `rows x cols` matrix of zeros.
 
         `rows * cols` must fit in an `Int`, which is not checked: the size of
@@ -125,11 +128,11 @@ struct RealArray(Copyable, Movable, Sized, Writable):
             If `rows` or `cols` is negative.
         """
         if rows < 0 or cols < 0:
-            raise Error("RealArray: negative dimension")
+            raise LinalgError(.value, "RealArray: negative dimension")
         return Self(rows, cols, values=_zeros(rows * cols))
 
     @staticmethod
-    def ones(n: Int) raises -> Self:
+    def ones(n: Int) raises LinalgError -> Self:
         """A vector of `n` ones.
 
         Args:
@@ -142,11 +145,11 @@ struct RealArray(Copyable, Movable, Sized, Writable):
             If `n` is negative.
         """
         if n < 0:
-            raise Error("RealArray: negative length")
+            raise LinalgError(.value, "RealArray: negative length")
         return Self(values=List[Float64](length=n, fill=1.0))
 
     @staticmethod
-    def identity(n: Int) raises -> Self:
+    def identity(n: Int) raises LinalgError -> Self:
         """The `n x n` identity matrix.
 
         Args:
@@ -261,7 +264,7 @@ struct RealArray(Copyable, Movable, Sized, Writable):
             .unsafe_origin_cast[org]()
         )
 
-    def __getitem__(self, i: Int) raises -> Float64:
+    def __getitem__(self, i: Int) raises LinalgError -> Float64:
         """Entry `i` of a vector, bounds-checked.
 
         Args:
@@ -274,12 +277,14 @@ struct RealArray(Copyable, Movable, Sized, Writable):
             If `i` is out of range or the array is a matrix.
         """
         if self.ndim != 1:
-            raise Error("RealArray: one index into a matrix")
+            raise LinalgError(.index, "RealArray: one index into a matrix")
         if i < 0 or i >= self.size:
-            raise Error(String("RealArray: index ", i, " out of range"))
+            raise LinalgError(
+                .index, String("RealArray: index ", i, " out of range")
+            )
         return self.unsafe_get(i)
 
-    def __getitem__(self, i: Int, j: Int) raises -> Float64:
+    def __getitem__(self, i: Int, j: Int) raises LinalgError -> Float64:
         """Entry `(i, j)` of a matrix, bounds-checked.
 
         Args:
@@ -295,7 +300,7 @@ struct RealArray(Copyable, Movable, Sized, Writable):
         self._check(i, j)
         return self.unsafe_get(i * self._cols + j)
 
-    def __setitem__(mut self, i: Int, value: Float64) raises:
+    def __setitem__(mut self, i: Int, value: Float64) raises LinalgError:
         """Set entry `i` of a vector, bounds-checked.
 
         Args:
@@ -306,12 +311,16 @@ struct RealArray(Copyable, Movable, Sized, Writable):
             If `i` is out of range or the array is a matrix.
         """
         if self.ndim != 1:
-            raise Error("RealArray: one index into a matrix")
+            raise LinalgError(.index, "RealArray: one index into a matrix")
         if i < 0 or i >= self.size:
-            raise Error(String("RealArray: index ", i, " out of range"))
+            raise LinalgError(
+                .index, String("RealArray: index ", i, " out of range")
+            )
         self.unsafe_set(i, value)
 
-    def __setitem__(mut self, i: Int, j: Int, value: Float64) raises:
+    def __setitem__(
+        mut self, i: Int, j: Int, value: Float64
+    ) raises LinalgError:
         """Set entry `(i, j)` of a matrix, bounds-checked.
 
         Args:
@@ -325,23 +334,26 @@ struct RealArray(Copyable, Movable, Sized, Writable):
         self._check(i, j)
         self.unsafe_set(i * self._cols + j, value)
 
-    def _check(self, i: Int, j: Int) raises:
+    def _check(self, i: Int, j: Int) raises LinalgError:
         if self.ndim != 2:
-            raise Error("RealArray: two indices into a vector")
+            raise LinalgError(.index, "RealArray: two indices into a vector")
         if i < 0 or i >= self._rows or j < 0 or j >= self._cols:
-            raise Error(
-                String("RealArray: index (", i, ", ", j, ") out of range")
+            raise LinalgError(
+                .index,
+                String("RealArray: index (", i, ", ", j, ") out of range"),
             )
 
-    def _same_shape(self, other: Self, op: String) raises:
+    def _same_shape(self, other: Self, op: String) raises LinalgError:
         if (
             self.ndim != other.ndim
             or self._rows != other._rows
             or self._cols != other._cols
         ):
-            raise Error(String("RealArray ", op, ": shapes differ"))
+            raise LinalgError(
+                .shape, String("RealArray ", op, ": shapes differ")
+            )
 
-    def __add__(self, other: Self) raises -> Self:
+    def __add__(self, other: Self) raises LinalgError -> Self:
         """The entrywise sum.
 
         Args:
@@ -359,7 +371,7 @@ struct RealArray(Copyable, Movable, Sized, Writable):
             out.unsafe_set(i, self.unsafe_get(i) + other.unsafe_get(i))
         return out^
 
-    def __sub__(self, other: Self) raises -> Self:
+    def __sub__(self, other: Self) raises LinalgError -> Self:
         """The entrywise difference.
 
         Args:
@@ -426,7 +438,7 @@ struct RealArray(Copyable, Movable, Sized, Writable):
             out.unsafe_set(i, -self.unsafe_get(i))
         return out^
 
-    def to_numpy(self) raises -> PythonObject:
+    def to_numpy(self) raises LinalgError -> PythonObject:
         """A NumPy copy of the array (`float64`, the same shape).
 
         Imports NumPy, so it loads Python; nothing else here does.
@@ -437,6 +449,13 @@ struct RealArray(Copyable, Movable, Sized, Writable):
         Raises:
             If NumPy cannot be imported.
         """
+        try:
+            return self._to_numpy()
+        except e:
+            raise LinalgError(.external, e)
+
+    def _to_numpy(self) raises -> PythonObject:
+        """`to_numpy`, with Python's errors as they are."""
         var np = Python.import_module("numpy")
         np.set_printoptions(4)  # four digits when printed
         var dims = Python.list()

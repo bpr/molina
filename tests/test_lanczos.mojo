@@ -6,6 +6,7 @@ from std.testing import (
     assert_true,
 )
 
+from molina import LinalgError
 from molina.diagonal import DiagonalOperator
 from molina.lanczos import eigsh
 from molina.linalg import eigh_generalized
@@ -166,7 +167,7 @@ def test_small_and_exhausted_spaces() raises:
     var two = eigsh(K, I, 2, sigma=0.0, deflate=G, ncv=4)
     assert_almost_equal(two.values.unsafe_get(0), 1.5, atol=1e-13, rtol=0)
     assert_almost_equal(two.values.unsafe_get(1), 9.0, atol=1e-13, rtol=0)
-    with assert_raises(contains="only 2 eigenpairs exist"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .value):
         _ = eigsh(K, I, 3, sigma=0.0, deflate=G, ncv=4)
 
 
@@ -174,23 +175,23 @@ def test_errors() raises:
     var diag: List[Float64] = [1.0, 2.0, 3.0]
     var K = DiagonalOperator(diag^).to_csr()
     var I = CSRMatrix.identity(3)
-    with assert_raises(contains="does not factor at sigma = 2.0"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .singular):
         _ = eigsh(K, I, 1, sigma=2.0)
-    with assert_raises(contains="nev = 4 for n = 3"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .value):
         _ = eigsh(K, I, 4, sigma=0.5)
-    with assert_raises(contains="ncv = 2 must be in"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .value):
         _ = eigsh(K, I, 2, sigma=0.5, ncv=2)
-    with assert_raises(contains="same square size"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .shape):
         _ = eigsh(K, CSRMatrix.identity(2), 1, sigma=0.5)
     # a rank-deficient G
     var r: List[Int] = [0, 1]
     var c: List[Int] = [0, 1]
     var v: List[Float64] = [1.0, 1.0]
     var G = CSRMatrix.from_coo(3, 3, r, c, v)
-    with assert_raises(contains="full column rank"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .not_definite):
         _ = eigsh(K, I, 1, sigma=0.5, deflate=G)
     var minus = CSRMatrix.identity(3) * -1.0
-    with assert_raises(contains="M is not positive definite"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .not_definite):
         _ = eigsh(K, minus, 1, sigma=0.5)
 
 

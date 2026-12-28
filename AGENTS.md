@@ -83,7 +83,8 @@ locally as a consumer's path dependency needs pixi 0.84 or newer.
 
 ## Architecture
 
-The modules, lowest first: `real_array` (`RealArray`: C-contiguous
+The modules, lowest first: `errors` (`LinalgError`, which every raising
+function declares, and `LinalgErrorKind`), `real_array` (`RealArray`: C-contiguous
 `Float64`, rank 1 or 2, flat access by `unsafe_get`/`unsafe_set`,
 `+`/`-`/scaling entrywise, `to_numpy`) and `utils` (its builders and
 level-1 kernels), `parallel`, `index_set` (the `IndexSet` trait:
@@ -102,7 +103,8 @@ change them together (and say so in the commit message).
 
 - **Operators and Krylov solvers** (`molina/operator.mojo`,
   `molina/linalg.mojo`): `LinearOperator` is `num_rows`/`num_cols`/
-  `apply_into(x, mut y)` on `RealArray`; `CSRMatrix`, `DiagonalOperator`,
+  `apply_into(x, mut y) raises LinalgError` on `RealArray` (an
+  implementation with plain `raises` does not conform); `CSRMatrix`, `DiagonalOperator`,
   and `Identity` implement it (and MojoDEC's typed `MatrixOp`,
   `DiagonalOp`, and `BlockOp`). `Preconditioner` is a method-less marker for
   symmetric positive definite operators (`DiagonalOperator`, `Identity`,

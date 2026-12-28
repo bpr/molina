@@ -6,6 +6,7 @@ from std.testing import (
     assert_true,
 )
 
+from molina import LinalgError
 from molina.linalg import cg, eigh_generalized, spsolve
 from molina.ordering import amd_ordering
 from molina.real_array import RealArray
@@ -104,7 +105,7 @@ def test_amd_is_a_permutation_with_zero_diagonals_last() raises:
     for k in range(len(q) - c, len(q)):
         assert_true(q[k] < c)
     assert_equal(len(amd_ordering(CSRMatrix(0, 0))), 0)
-    with assert_raises(contains="the matrix is 3 x 4"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .shape):
         _ = amd_ordering(CSRMatrix(3, 4))
 
 
@@ -209,12 +210,14 @@ def test_ldlt_solves_saddle_points_without_pivoting() raises:
         var bare = SparseLDLT(A, refinement_steps=0)
         assert_true(_residual(A, x, b) <= _residual(A, bare.solve(b), b))
         # not positive definite
-        with assert_raises(contains="not positive definite"):
+        with assert_raises(
+            check=lambda (e: LinalgError): e.kind == .not_definite
+        ):
             _ = SparseCholesky(A)
     # in the natural order with the constraints first, the first pivot is
     # the zero block's: refused, naming the row
     var Z = _saddle(M, d1, True)
-    with assert_raises(contains="pivot 0 (row 0 of the matrix) is 0"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .singular):
         _ = SparseLDLT(Z, ordering=FillOrdering.natural)
 
 
@@ -285,11 +288,11 @@ def test_symbolic_count_and_given_permutation() raises:
         var G = SparseCholesky(K, perm=natural^)
         assert_true(_residual(K, G.solve(b), b) < 1e-13)
     var I3 = CSRMatrix.identity(3)
-    with assert_raises(contains="perm has 2 entries for 3"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .shape):
         _ = SparseLDLT(I3, perm=_ints([0, 1]))
-    with assert_raises(contains="perm is not a permutation (entry 2)"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .structure):
         _ = cholesky_nonzeros(I3, _ints([0, 1, 1]))
-    with assert_raises(contains="perm is not a permutation (entry 0)"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .structure):
         _ = SparseLDLT(I3, perm=_ints([3, 1, 0]))
 
 
@@ -351,7 +354,7 @@ def test_supernodal_regularization_and_errors() raises:
     var m = M.nrows
     var c = d1.nrows
     var Z = _saddle(M, d1, True)
-    with assert_raises(contains="is 0.0; the matrix is singular"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .singular):
         _ = SparseLDLT(
             Z, ordering=FillOrdering.natural, layout=FactorLayout.supernodal
         )
@@ -372,7 +375,7 @@ def test_supernodal_regularization_and_errors() raises:
     assert_true(F.num_regularized > 0)
     assert_true(_residual(Z, F.solve(b), b) < 1e-10)
     # not positive definite
-    with assert_raises(contains="not positive definite"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .not_definite):
         _ = SparseCholesky(Z, layout=FactorLayout.supernodal)
     # the empty matrix
     var E = SparseLDLT(CSRMatrix(0, 0), layout=FactorLayout.supernodal)
@@ -440,33 +443,33 @@ def test_multiple_right_hand_sides() raises:
 
 
 def test_errors() raises:
-    with assert_raises(contains="the matrix is 2 x 3"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .shape):
         _ = SparseLDLT(CSRMatrix(2, 3))
     var r: List[Int] = [0, 0, 1]
     var c: List[Int] = [0, 1, 1]
     var v: List[Float64] = [2.0, 1.0, 2.0]
-    with assert_raises(contains="not symmetric"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .not_symmetric):
         _ = SparseLDLT(CSRMatrix.from_coo(2, 2, r, c, v))
     # singular: the Neumann Laplacian of a path, constants in its kernel
     var rs: List[Int] = [0, 0, 1, 1]
     var cs: List[Int] = [0, 1, 0, 1]
     var vs: List[Float64] = [1.0, -1.0, -1.0, 1.0]
-    with assert_raises(contains="is 0.0"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .singular):
         _ = SparseLDLT(CSRMatrix.from_coo(2, 2, rs, cs, vs))
     var I2 = CSRMatrix.identity(2)
-    with assert_raises(contains="1 signs for 2 rows"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .shape):
         _ = SparseLDLT(I2, signs=_ints([1]), regularization=1e-8)
-    with assert_raises(contains="sign 1 is 0, not +-1"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .value):
         _ = SparseLDLT(I2, signs=_ints([1, 0]), regularization=1e-8)
-    with assert_raises(contains="regularization must be >= 0"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .value):
         _ = SparseLDLT(I2, regularization=-1.0)
     var F = SparseLDLT(I2)
-    with assert_raises(contains="b has length 3, not 2"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .shape):
         _ = F.solve(real_vector(3))
     var y = real_vector(2)
-    with assert_raises(contains="vectors of length 3 and 2 for n = 2"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .shape):
         F.apply_into(real_vector(3), y)
-    with assert_raises(contains="B has 3 rows, not 2"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .shape):
         _ = F.solve(real_array(3, 2))
     # the empty matrix factors, and solves the empty system
     var E = SparseLDLT(CSRMatrix(0, 0))

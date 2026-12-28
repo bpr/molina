@@ -25,6 +25,7 @@ matrix-vector products.
 
 from std.math import sqrt
 
+from molina.errors import LinalgError
 from molina.sparse import CSRMatrix
 
 
@@ -49,7 +50,7 @@ def amd_ordering(
     A: CSRMatrix,
     dense: Float64 = 10.0,
     aggressive: Bool = True,
-) raises -> List[Int]:
+) raises LinalgError -> List[Int]:
     """A fill-reducing permutation of a sparse symmetric matrix: approximate
     minimum degree, with rows of zero diagonal last.
 
@@ -82,7 +83,9 @@ def amd_ordering(
     """
     var n = A.nrows
     if A.ncols != n:
-        raise Error(String("amd_ordering: the matrix is ", n, " x ", A.ncols))
+        raise LinalgError(
+            .shape, String("amd_ordering: the matrix is ", n, " x ", A.ncols)
+        )
     if n == 0:
         return List[Int]()
     # rows whose diagonal is absent or zero go last
@@ -185,7 +188,7 @@ def amd_ordering(
     return perm^
 
 
-def _symmetric_pattern(A: CSRMatrix) raises -> CSRMatrix:
+def _symmetric_pattern(A: CSRMatrix) raises LinalgError -> CSRMatrix:
     """The pattern of `A + A^T` (values 1), rows sorted and unique."""
     var rows = List[Int](capacity=2 * len(A.indices))
     var cols = List[Int](capacity=2 * len(A.indices))

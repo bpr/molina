@@ -7,6 +7,7 @@ from std.testing import (
 
 from std.math import sqrt
 
+from molina import LinalgError
 from molina.diagonal import DiagonalOperator
 from molina.sparse import CSRMatrix
 from molina.utils import real_vector_from_list
@@ -46,7 +47,7 @@ def test_inverse_inner_product_norm() raises:
     var z = real_vector_from_list([3.0, -1.0])
     assert_equal(D.inner_product(x, z), 4.0 * 3.0 + 0.5 * -2.0)
     assert_equal(D.norm(x), sqrt(4.0 + 0.5 * 4.0))
-    with assert_raises():
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .singular):
         _ = DiagonalOperator([1.0, 0.0]).inverse()
 
 
@@ -57,15 +58,15 @@ def test_arithmetic_and_errors() raises:
     assert_equal(len(DiagonalOperator.identity(4)), 4)
     var dense = D.todense()
     assert_equal(dense.unsafe_get(3), -2.0)
-    with assert_raises():
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .shape):
         _ = D @ DiagonalOperator([1.0])
-    with assert_raises():
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .shape):
         _ = D @ CSRMatrix.identity(3)
-    with assert_raises():
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .index):
         _ = D[0, 2]
-    with assert_raises(contains="index 2 out of range"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .index):
         _ = D[2]
-    with assert_raises(contains="index -1 out of range"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .index):
         D[-1] = 1.0
 
 

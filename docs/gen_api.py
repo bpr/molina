@@ -124,10 +124,11 @@ def text(item, module=False):
 
 def signature(fn):
     sig = fn["signature"]
-    # mojo doc leaves out `raises`
+    # mojo doc leaves out `raises` and the type, always LinalgError here
     if fn.get("raises") and " raises" not in sig:
         i = sig.rfind(" -> ")
-        sig = sig[:i] + " raises" + sig[i:] if i >= 0 else sig + " raises"
+        raises = " raises LinalgError"
+        sig = sig[:i] + raises + sig[i:] if i >= 0 else sig + raises
     return sig
 
 

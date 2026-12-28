@@ -6,6 +6,7 @@ from std.testing import (
     assert_true,
 )
 
+from molina import LinalgError
 from molina.sparse import CSRMatrix
 from molina.utils import real_vector_from_list
 
@@ -53,23 +54,23 @@ def test_add_select_bmat() raises:
 
 def test_select_checks_indices() raises:
     var I = CSRMatrix.identity(3)
-    with assert_raises(contains="row 3 out of range"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .index):
         _ = I.select([3], [0])
-    with assert_raises(contains="row -1 out of range"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .index):
         _ = I.select_rows([-1])
-    with assert_raises(contains="column 5 out of range"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .index):
         _ = I.select_cols([0, 5])
-    with assert_raises(contains="repeated column"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .index):
         _ = I.select_cols([1, 1])
 
 
 def test_raw_arrays_are_validated() raises:
     # an indptr that does not start at 0 once dropped entries silently
-    with assert_raises(contains="start at 0"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .structure):
         _ = CSRMatrix(1, 3, [1, 2], [0, 1], [5.0, 7.0])
-    with assert_raises(contains="decrease"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .structure):
         _ = CSRMatrix(2, 3, [0, 3, 2], [2, 0], [5.0, 7.0])
-    with assert_raises(contains="no block rows"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .shape):
         _ = CSRMatrix.bmat(List[List[Optional[CSRMatrix]]]())
 
 

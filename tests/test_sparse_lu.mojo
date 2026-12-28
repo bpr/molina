@@ -5,6 +5,7 @@ from std.testing import (
     assert_true,
 )
 
+from molina import LinalgError
 from molina.linalg import DirectMethod, spsolve
 from molina.real_array import RealArray
 from molina.sparse import CSRMatrix
@@ -69,7 +70,7 @@ def _rows_reversed(A: CSRMatrix) raises -> CSRMatrix:
     return CSRMatrix.from_coo(n, A.ncols, rows, cols, vals)
 
 
-def _from_rows(n: Int, entries: List[Float64]) raises -> CSRMatrix:
+def _from_rows(n: Int, entries: List[Float64]) raises LinalgError -> CSRMatrix:
     """A dense `n x n` matrix given row by row, its zeros not stored."""
     var rows = List[Int]()
     var cols = List[Int]()
@@ -171,7 +172,7 @@ def test_lu_pivots_rows() raises:
     assert_equal(y.unsafe_get(1), 1.0)
 
 
-def _vector(values: List[Float64]) raises -> RealArray:
+def _vector(values: List[Float64]) raises LinalgError -> RealArray:
     var v = real_vector(len(values))
     for i in range(len(values)):
         v.unsafe_set(i, values[i])
@@ -244,33 +245,33 @@ def test_multiple_right_hand_sides() raises:
 
 
 def test_errors() raises:
-    with assert_raises(contains="the matrix is 2 x 3"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .shape):
         _ = SparseLU(CSRMatrix(2, 3))
     # structurally singular: column 1 is empty
     var S = _from_rows(2, [1.0, 0.0, 1.0, 0.0])
-    with assert_raises(contains="structurally singular"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .singular):
         _ = SparseLU(S)
     # numerically singular: equal columns
     var N = _from_rows(2, [1.0, 1.0, 2.0, 2.0])
-    with assert_raises(contains="the matrix is singular"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .singular):
         _ = SparseLU(N)
     var I2 = CSRMatrix.identity(2)
-    with assert_raises(contains="pivot_threshold must be in (0, 1]"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .value):
         _ = SparseLU(I2, pivot_threshold=0.0)
-    with assert_raises(contains="pivot_threshold must be in (0, 1]"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .value):
         _ = SparseLU(I2, pivot_threshold=1.5)
-    with assert_raises(contains="refinement_steps must be >= 0"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .value):
         _ = SparseLU(I2, refinement_steps=-1)
     var bad: List[Int] = [0, 0]
-    with assert_raises(contains="not a permutation"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .structure):
         _ = SparseLU(I2, perm=bad^)
     var F = SparseLU(I2)
-    with assert_raises(contains="b has length 3, not 2"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .shape):
         _ = F.solve(real_vector(3))
     var y = real_vector(2)
-    with assert_raises(contains="vectors of length 3 and 2 for n = 2"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .shape):
         F.apply_into(real_vector(3), y)
-    with assert_raises(contains="B has 3 rows, not 2"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .shape):
         _ = F.solve(real_array(3, 2))
     var E = SparseLU(CSRMatrix(0, 0))
     assert_equal(E.solve(real_vector(0)).size, 0)

@@ -9,6 +9,7 @@ from std.testing import (
 from std.math import cos, pi, sqrt
 from std.utils.numerics import nan
 
+from molina import LinalgError
 from molina.diagonal import DiagonalOperator
 from molina.operator import BlockDiagonal, Identity
 from molina.sparse import CSRMatrix
@@ -39,7 +40,7 @@ from molina.utils import real_array_from_rows, real_vector_from_list
 from fixtures import uniform
 
 
-def laplacian_1d(n: Int) raises -> CSRMatrix:
+def laplacian_1d(n: Int) raises LinalgError -> CSRMatrix:
     var r = List[Int]()
     var c = List[Int]()
     var v = List[Float64]()
@@ -210,7 +211,7 @@ def test_complete_orthogonal_decomposition() raises:
     assert_equal(xz.unsafe_get(0), 0.0)
     assert_equal(xz.unsafe_get(1), 0.0)
 
-    with assert_raises():
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .shape):
         _ = cod.solve(uniform(6, 0, 8))
 
 
@@ -267,9 +268,9 @@ def test_eigh_generalized_diagonal() raises:
                 mxx += m[i] * fget(wv.vectors, i, j) * fget(wv.vectors, i, l)
             assert_almost_equal(mxx, 1.0 if j == l else 0.0, atol=1e-13, rtol=0)
     m[3] = 0
-    with assert_raises(contains="not positive definite"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .not_definite):
         _ = eigh_generalized(K, DiagonalOperator(m.copy()))
-    with assert_raises(contains="differ in shape"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .shape):
         _ = eigh_generalized(K, DiagonalOperator.identity(n - 1))
 
 
@@ -306,9 +307,9 @@ def test_empty_and_mismatched_eigenproblems() raises:
         fset(K, i, i, 2.0)
     for i in range(2):
         fset(M, i, i, 4.0)
-    with assert_raises(contains="n x n"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .shape):
         _ = eigh_generalized(K, M)
-    with assert_raises(contains="square"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .shape):
         _ = dense.cholesky(real_array(2, 3))
 
 
@@ -324,7 +325,7 @@ def test_cg_reports_nan_as_breakdown() raises:
     assert_true(res.stop == StopReason.breakdown)
 
 
-def _scaled_laplacian(n: Int) raises -> CSRMatrix:
+def _scaled_laplacian(n: Int) raises LinalgError -> CSRMatrix:
     """`D L D` for the 1-D Laplacian and `D` from 1 to 1000: symmetric
     positive definite, with a diagonal that varies by a factor 10^6."""
     var L = laplacian_1d(n)
@@ -414,7 +415,7 @@ def test_minres_indefinite() raises:
     assert_equal(z.iterations, 0)
 
 
-def neumann_path(n: Int) raises -> CSRMatrix:
+def neumann_path(n: Int) raises LinalgError -> CSRMatrix:
     """The Laplacian of a path with free ends: constants in the kernel."""
     var r = List[Int]()
     var c = List[Int]()
@@ -525,11 +526,11 @@ def test_dense_cholesky_and_block_diagonal() raises:
         assert_almost_equal(
             z.unsafe_get(2 + i), y.unsafe_get(i), atol=1e-15, rtol=0
         )
-    with assert_raises(contains="dimension mismatch"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .shape):
         P.apply_into(real_vector(n), z)
-    with assert_raises(contains="not positive definite"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .not_definite):
         _ = DenseCholesky(laplacian_1d(n) - CSRMatrix.identity(n) * 5.0)
-    with assert_raises(contains="not symmetric"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .not_symmetric):
         _ = DenseCholesky(
             CSRMatrix.from_dense(real_array_from_rows([[2.0, 1.0], [0.0, 2.0]]))
         )
@@ -542,26 +543,26 @@ def test_solver_input_checks() raises:
     # a non-symmetric matrix is refused before any iteration
     var N = A.copy()
     N.data[1] = -0.5  # entry (0, 1)
-    with assert_raises(contains="not symmetric"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .not_symmetric):
         _ = cg(N, b)
-    with assert_raises(contains="not symmetric"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .not_symmetric):
         _ = minres(N, b)
-    with assert_raises(contains="dimension mismatch"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .shape):
         _ = minres(A, real_vector(n + 1))
-    with assert_raises(contains="not n x n"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .shape):
         _ = minres(A, b, M=Identity(n + 1))
-    with assert_raises(contains="maxiter"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .value):
         _ = minres(A, b, maxiter=-1)
     # an indefinite preconditioner shows as a breakdown
     var neg = DiagonalOperator(List[Float64](length=n, fill=-1.0))
     assert_true(cg(A, b, M=neg).stop == StopReason.breakdown)
     assert_true(minres(A, b, M=neg).stop == StopReason.breakdown)
     # Jacobi needs a square matrix with a nonzero diagonal
-    with assert_raises(contains="entry 1 is 0"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .singular):
         _ = jacobi(
             CSRMatrix.from_coo(2, 2, [0, 0, 1], [0, 1, 0], [1.0, 2.0, 2.0])
         )
-    with assert_raises(contains="not square"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .shape):
         _ = jacobi(CSRMatrix(2, 3))
     # 1 / |a_ii|: positive for an indefinite matrix too
     var J = jacobi(A * -2.0)
@@ -612,9 +613,9 @@ def test_eigen_residuals() raises:
     assert_equal(eta.unsafe_get(1), 0.0)
     assert_equal(eta.unsafe_get(2), 0.0)
     # the matrices must match the eigenpairs
-    with assert_raises(contains="K is not 3 x 3"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .shape):
         _ = fake.residuals(A)
-    with assert_raises(contains="M is not 3 x 3"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .shape):
         _ = fake.residuals(K, DiagonalOperator.identity(4))
     var empty = dense.eigh(real_array(0, 0))
     assert_equal(empty.residuals(real_array(0, 0)).size, 0)
@@ -679,9 +680,9 @@ def test_starting_guess() raises:
         assert_almost_equal(
             mp_warm.x.unsafe_get(i), f.unsafe_get(i), atol=1e-3, rtol=0
         )
-    with assert_raises(contains="x0 has length 3, not 60"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .shape):
         _ = cg(A, b, x0=real_vector(3))
-    with assert_raises(contains="x0 has length 3, not 60"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .shape):
         _ = minres(A, b, x0=real_vector(3))
 
 
@@ -785,23 +786,23 @@ def test_nullspace() raises:
         q01 += q0.unsafe_get(i) * q1.unsafe_get(i)
     assert_almost_equal(q01, 0.0, atol=1e-15, rtol=0)
     # what is refused
-    with assert_raises(contains="no vectors"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .shape):
         _ = NullSpace(List[RealArray]())
     var dep = List[RealArray]()
     dep.append(RealArray.ones(n))
     dep.append(RealArray.ones(n) * 2.0)
-    with assert_raises(contains="vector 1 depends on the ones before it"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .value):
         _ = NullSpace(dep)
     var mixed = List[RealArray]()
     mixed.append(RealArray.ones(n))
     mixed.append(real_vector(3))
-    with assert_raises(contains="vector 1 has length 3, not 40"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .shape):
         _ = NullSpace(mixed)
-    with assert_raises(contains="not in the operator's kernel"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .value):
         _ = cg(laplacian_1d(n), b, nullspace=ns)
-    with assert_raises(contains="not in the operator's kernel"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .value):
         _ = minres(laplacian_1d(n), b, nullspace=ns)
-    with assert_raises(contains="null space has vectors of length 40, not 41"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .shape):
         _ = cg(neumann_path(n + 1), real_vector(n + 1), nullspace=ns)
 
 
@@ -812,7 +813,7 @@ def test_ritz_values() raises:
     assert_almost_equal(w.unsafe_get(1), 2.0, atol=1e-15, rtol=0)
     assert_almost_equal(w.unsafe_get(2), 2 + sqrt(2.0), atol=1e-15, rtol=0)
     assert_equal(dense.tridiagonal_eigenvalues([], []).size, 0)
-    with assert_raises(contains="1 off-diagonal entries for 1 diagonal"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .shape):
         _ = dense.tridiagonal_eigenvalues([1.0], [1.0])
     var n = 200
     var A = laplacian_1d(n)
@@ -858,9 +859,9 @@ def test_ritz_values() raises:
     for i in range(mt.size):
         assert_true(mt.unsafe_get(i) >= lo - 0.5 - 1e-10)
         assert_true(mt.unsafe_get(i) <= hi - 0.5 + 1e-10)
-    with assert_raises(contains="CG broke down"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .not_definite):
         _ = eigenvalue_range(S)
-    with assert_raises(contains="steps must be positive"):
+    with assert_raises(check=lambda (e: LinalgError): e.kind == .value):
         _ = eigenvalue_range(A, steps=0)
 
 

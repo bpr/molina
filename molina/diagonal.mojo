@@ -19,6 +19,7 @@ var energy = sc[1].star.inner_product(omega.v, omega.v)       # omega^T S omega
 """
 
 from std.math import sqrt
+from molina.errors import LinalgError
 from molina.operator import Preconditioner
 from molina.sparse import CSRMatrix
 from molina.index_set import IndexSet
@@ -91,7 +92,7 @@ struct DiagonalOperator(Copyable, Movable, Preconditioner, Sized, Writable):
         """
         return (len(self.values), len(self.values))
 
-    def __getitem__(self, i: Int) raises -> Float64:
+    def __getitem__(self, i: Int) raises LinalgError -> Float64:
         """The diagonal entry `i`.
 
         Args:
@@ -106,7 +107,7 @@ struct DiagonalOperator(Copyable, Movable, Preconditioner, Sized, Writable):
         self._check_index(i)
         return self.values[i]
 
-    def __getitem__(self, i: Int, j: Int) raises -> Float64:
+    def __getitem__(self, i: Int, j: Int) raises LinalgError -> Float64:
         """The matrix entry `(i, j)`: zero off the diagonal.
 
         Args:
@@ -123,7 +124,7 @@ struct DiagonalOperator(Copyable, Movable, Preconditioner, Sized, Writable):
         self._check_index(j)
         return self.values[i] if i == j else 0.0
 
-    def __setitem__(mut self, i: Int, value: Float64) raises:
+    def __setitem__(mut self, i: Int, value: Float64) raises LinalgError:
         """Set the diagonal entry `i`.
 
         Args:
@@ -136,7 +137,7 @@ struct DiagonalOperator(Copyable, Movable, Preconditioner, Sized, Writable):
         self._check_index(i)
         self.values[i] = value
 
-    def diagonal(self) raises -> RealArray:
+    def diagonal(self) raises LinalgError -> RealArray:
         """The diagonal as a 1-D array.
 
         Returns:
@@ -150,7 +151,7 @@ struct DiagonalOperator(Copyable, Movable, Preconditioner, Sized, Writable):
             out.unsafe_set(i, self.values[i])
         return out^
 
-    def to_csr(self) raises -> CSRMatrix:
+    def to_csr(self) raises LinalgError -> CSRMatrix:
         """The same matrix as a `CSRMatrix`.
 
         Returns:
@@ -161,7 +162,7 @@ struct DiagonalOperator(Copyable, Movable, Preconditioner, Sized, Writable):
         """
         return CSRMatrix.diag(self.values)
 
-    def todense(self) raises -> RealArray:
+    def todense(self) raises LinalgError -> RealArray:
         """The dense `n x n` array.
 
         Returns:
@@ -197,7 +198,7 @@ struct DiagonalOperator(Copyable, Movable, Preconditioner, Sized, Writable):
     # Products
     # ===------------------------------------------------------------------=== #
 
-    def __matmul__(self, other: Self) raises -> Self:
+    def __matmul__(self, other: Self) raises LinalgError -> Self:
         """The product of two diagonal matrices, itself diagonal.
 
         Args:
@@ -215,7 +216,7 @@ struct DiagonalOperator(Copyable, Movable, Preconditioner, Sized, Writable):
             out.append(self.values[i] * other.values[i])
         return Self(out^)
 
-    def __matmul__(self, A: CSRMatrix) raises -> CSRMatrix:
+    def __matmul__(self, A: CSRMatrix) raises LinalgError -> CSRMatrix:
         """`self @ A`: row `i` of `A` scaled by entry `i`.
 
         Args:
@@ -235,7 +236,7 @@ struct DiagonalOperator(Copyable, Movable, Preconditioner, Sized, Writable):
                 out.data[k] *= s
         return out^
 
-    def __rmatmul__(self, A: CSRMatrix) raises -> CSRMatrix:
+    def __rmatmul__(self, A: CSRMatrix) raises LinalgError -> CSRMatrix:
         """`A @ self`: column `j` of `A` scaled by entry `j`.
 
         Args:
@@ -253,7 +254,7 @@ struct DiagonalOperator(Copyable, Movable, Preconditioner, Sized, Writable):
             out.data[k] *= self.values[A.indices[k]]
         return out^
 
-    def __matmul__(self, x: RealArray) raises -> RealArray:
+    def __matmul__(self, x: RealArray) raises LinalgError -> RealArray:
         """The product with a 1-D array: elementwise.
 
         Args:
@@ -287,7 +288,7 @@ struct DiagonalOperator(Copyable, Movable, Preconditioner, Sized, Writable):
         """
         return len(self.values)
 
-    def apply_into(self, x: RealArray, mut y: RealArray) raises:
+    def apply_into(self, x: RealArray, mut y: RealArray) raises LinalgError:
         """The product with a 1-D array, written into `y`.
 
         Args:
@@ -302,7 +303,9 @@ struct DiagonalOperator(Copyable, Movable, Preconditioner, Sized, Writable):
         for i in range(len(self.values)):
             y.unsafe_set(i, self.values[i] * x.unsafe_get(i))
 
-    def inner_product(self, a: RealArray, b: RealArray) raises -> Float64:
+    def inner_product(
+        self, a: RealArray, b: RealArray
+    ) raises LinalgError -> Float64:
         """`a^T D b`, the inner product this operator defines when its
         entries are positive (not checked).
 
@@ -323,7 +326,7 @@ struct DiagonalOperator(Copyable, Movable, Preconditioner, Sized, Writable):
             s += a.unsafe_get(i) * self.values[i] * b.unsafe_get(i)
         return s
 
-    def norm(self, x: RealArray) raises -> Float64:
+    def norm(self, x: RealArray) raises LinalgError -> Float64:
         """`sqrt(x^T D x)`, the norm this operator defines when its entries
         are positive (not checked).
 
@@ -338,7 +341,7 @@ struct DiagonalOperator(Copyable, Movable, Preconditioner, Sized, Writable):
         """
         return sqrt(self.inner_product(x, x))
 
-    def inverse(self) raises -> Self:
+    def inverse(self) raises LinalgError -> Self:
         """The inverse: the reciprocals of the entries.
 
         Note `sc[k].star_inv` is not `sc[k].star.inverse()` in general: it
@@ -353,11 +356,13 @@ struct DiagonalOperator(Copyable, Movable, Preconditioner, Sized, Writable):
         var out = List[Float64](capacity=len(self.values))
         for v in self.values:
             if v == 0:
-                raise Error("DiagonalOperator.inverse: zero diagonal entry")
+                raise LinalgError(
+                    .singular, "DiagonalOperator.inverse: zero diagonal entry"
+                )
             out.append(1.0 / v)
         return Self(out^)
 
-    def exclude_subset[S: IndexSet](self, subset: S) raises -> Self:
+    def exclude_subset[S: IndexSet](self, subset: S) raises LinalgError -> Self:
         """The operator with the entries of `subset` set to zero.
 
         Parameters:
@@ -374,7 +379,9 @@ struct DiagonalOperator(Copyable, Movable, Preconditioner, Sized, Writable):
         """
         return self._keep(subset, False)
 
-    def restrict_to_subset[S: IndexSet](self, subset: S) raises -> Self:
+    def restrict_to_subset[
+        S: IndexSet
+    ](self, subset: S) raises LinalgError -> Self:
         """The operator with the entries outside `subset` set to zero.
 
         Parameters:
@@ -391,7 +398,9 @@ struct DiagonalOperator(Copyable, Movable, Preconditioner, Sized, Writable):
         """
         return self._keep(subset, True)
 
-    def _keep[S: IndexSet](self, subset: S, inside: Bool) raises -> Self:
+    def _keep[
+        S: IndexSet
+    ](self, subset: S, inside: Bool) raises LinalgError -> Self:
         self._check(subset.universe_size(), "DiagonalOperator subset")
         var out = self.values.copy()
         for i in range(len(out)):
@@ -447,7 +456,7 @@ struct DiagonalOperator(Copyable, Movable, Preconditioner, Sized, Writable):
         """
         return self * -1.0
 
-    def __add__(self, other: Self) raises -> Self:
+    def __add__(self, other: Self) raises LinalgError -> Self:
         """The entrywise sum.
 
         Args:
@@ -465,7 +474,7 @@ struct DiagonalOperator(Copyable, Movable, Preconditioner, Sized, Writable):
             out[i] += other.values[i]
         return Self(out^)
 
-    def __sub__(self, other: Self) raises -> Self:
+    def __sub__(self, other: Self) raises LinalgError -> Self:
         """The entrywise difference.
 
         Args:
@@ -483,17 +492,18 @@ struct DiagonalOperator(Copyable, Movable, Preconditioner, Sized, Writable):
             out[i] -= other.values[i]
         return Self(out^)
 
-    def _check_index(self, i: Int) raises:
+    def _check_index(self, i: Int) raises LinalgError:
         if i < 0 or i >= len(self.values):
-            raise Error(
+            raise LinalgError(
+                .index,
                 String(
                     "DiagonalOperator: index ",
                     i,
                     " out of range for size ",
                     len(self.values),
-                )
+                ),
             )
 
-    def _check(self, n: Int, what: String) raises:
+    def _check(self, n: Int, what: String) raises LinalgError:
         if n != len(self.values):
-            raise Error(String(what, ": dimension mismatch"))
+            raise LinalgError(.shape, String(what, ": dimension mismatch"))

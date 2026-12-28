@@ -18,6 +18,7 @@ Conventions:
 """
 
 
+from molina.errors import LinalgError
 from molina.operator import LinearOperator
 from molina.parallel import parallel_ranges
 from molina.index_set import IndexSet
@@ -107,7 +108,7 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
         var indptr: List[Int],
         var indices: List[Int],
         var data: List[Float64],
-    ) raises:
+    ) raises LinalgError:
         """A matrix from raw CSR arrays, canonicalized on construction.
 
         Rows may hold unsorted and duplicate column indices; they are sorted
@@ -127,19 +128,27 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
             outside `[0, ncols)`.
         """
         if nrows < 0 or ncols < 0:
-            raise Error("CSRMatrix: negative dimension")
+            raise LinalgError(.value, "CSRMatrix: negative dimension")
         if len(indptr) != nrows + 1:
-            raise Error("CSRMatrix: indptr must have nrows + 1 entries")
+            raise LinalgError(
+                .structure, "CSRMatrix: indptr must have nrows + 1 entries"
+            )
         if indptr[0] != 0:
-            raise Error("CSRMatrix: indptr must start at 0")
+            raise LinalgError(.structure, "CSRMatrix: indptr must start at 0")
         for i in range(nrows):
             if indptr[i + 1] < indptr[i]:
-                raise Error("CSRMatrix: indptr must not decrease")
+                raise LinalgError(
+                    .structure, "CSRMatrix: indptr must not decrease"
+                )
         if len(indices) != len(data) or indptr[nrows] != len(data):
-            raise Error("CSRMatrix: inconsistent indices/data lengths")
+            raise LinalgError(
+                .structure, "CSRMatrix: inconsistent indices/data lengths"
+            )
         for c in indices:
             if c < 0 or c >= ncols:
-                raise Error("CSRMatrix: column index out of range")
+                raise LinalgError(
+                    .index, "CSRMatrix: column index out of range"
+                )
         self.nrows = nrows
         self.ncols = ncols
         self.indptr = indptr^
@@ -180,7 +189,7 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
         rows: List[Int],
         cols: List[Int],
         values: List[Float64],
-    ) raises -> Self:
+    ) raises LinalgError -> Self:
         """A matrix from coordinate (COO) triplets; duplicates are summed.
 
         Args:
@@ -198,11 +207,15 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
             out of range.
         """
         if len(rows) != len(cols) or len(rows) != len(values):
-            raise Error("CSRMatrix.from_coo: triplet lengths differ")
+            raise LinalgError(
+                .shape, "CSRMatrix.from_coo: triplet lengths differ"
+            )
         var indptr = List[Int](length=nrows + 1, fill=0)
         for r in rows:
             if r < 0 or r >= nrows:
-                raise Error("CSRMatrix.from_coo: row index out of range")
+                raise LinalgError(
+                    .index, "CSRMatrix.from_coo: row index out of range"
+                )
             indptr[r + 1] += 1
         for i in range(nrows):
             indptr[i + 1] += indptr[i]
@@ -232,7 +245,7 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
         indptr: List[Int],
         indices: List[Int],
         data: List[Float64],
-    ) raises -> Self:
+    ) raises LinalgError -> Self:
         """A matrix from compressed sparse column arrays.
 
         Args:
@@ -255,7 +268,7 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
         return transposed.transpose()
 
     @staticmethod
-    def identity(n: Int) raises -> Self:
+    def identity(n: Int) raises LinalgError -> Self:
         """The `n x n` identity.
 
         Args:
@@ -270,7 +283,7 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
         return Self(diagonal=List[Float64](length=n, fill=1.0))
 
     @staticmethod
-    def diag(values: List[Float64]) raises -> Self:
+    def diag(values: List[Float64]) raises LinalgError -> Self:
         """A square diagonal matrix with the given diagonal.
 
         Args:
@@ -285,7 +298,7 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
         return Self(diagonal=values.copy())
 
     @staticmethod
-    def diag(values: RealArray) raises -> Self:
+    def diag(values: RealArray) raises LinalgError -> Self:
         """A square diagonal matrix with the diagonal held in a 1-D array.
 
         Args:
@@ -303,7 +316,7 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
         return Self(diagonal=vals^)
 
     @staticmethod
-    def from_dense(a: RealArray) raises -> Self:
+    def from_dense(a: RealArray) raises LinalgError -> Self:
         """The sparse form of a dense 2-D array (zeros are not stored).
 
         Args:
@@ -330,7 +343,9 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
         return Self.from_coo(r, c, rows, cols, vals)
 
     @staticmethod
-    def bmat(blocks: List[List[Optional[CSRMatrix]]]) raises -> Self:
+    def bmat(
+        blocks: List[List[Optional[CSRMatrix]]],
+    ) raises LinalgError -> Self:
         """Assemble a block matrix; `None` blocks are zero.
 
         Every block row needs at least one block that fixes its height and
@@ -356,13 +371,13 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
         """
         var nbr = len(blocks)
         if nbr == 0:
-            raise Error("bmat: no block rows")
+            raise LinalgError(.shape, "bmat: no block rows")
         var nbc = len(blocks[0])
         var heights = List[Int](length=nbr, fill=-1)
         var widths = List[Int](length=nbc, fill=-1)
         for i in range(nbr):
             if len(blocks[i]) != nbc:
-                raise Error("bmat: ragged block rows")
+                raise LinalgError(.shape, "bmat: ragged block rows")
             for j in range(nbc):
                 if blocks[i][j]:
                     ref b = blocks[i][j].value()
@@ -370,15 +385,17 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
                         -1,
                         b.ncols,
                     ):
-                        raise Error("bmat: incompatible block shapes")
+                        raise LinalgError(
+                            .shape, "bmat: incompatible block shapes"
+                        )
                     heights[i] = b.nrows
                     widths[j] = b.ncols
         for h in heights:
             if h < 0:
-                raise Error("bmat: a block row has no blocks")
+                raise LinalgError(.shape, "bmat: a block row has no blocks")
         for w in widths:
             if w < 0:
-                raise Error("bmat: a block column has no blocks")
+                raise LinalgError(.shape, "bmat: a block column has no blocks")
         var rows = List[Int]()
         var cols = List[Int]()
         var vals = List[Float64]()
@@ -417,7 +434,7 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
         """
         return len(self.data)
 
-    def __getitem__(self, i: Int, j: Int) raises -> Float64:
+    def __getitem__(self, i: Int, j: Int) raises LinalgError -> Float64:
         """Entry `(i, j)`, found by binary search in row `i`.
 
         Args:
@@ -431,7 +448,7 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
             If `i` or `j` is out of range.
         """
         if i < 0 or i >= self.nrows or j < 0 or j >= self.ncols:
-            raise Error("CSRMatrix: index out of range")
+            raise LinalgError(.index, "CSRMatrix: index out of range")
         var lo = self.indptr[i]
         var hi = self.indptr[i + 1]
         while lo < hi:
@@ -444,7 +461,7 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
             return self.data[lo]
         return 0
 
-    def diagonal(self) raises -> RealArray:
+    def diagonal(self) raises LinalgError -> RealArray:
         """The main diagonal as a 1-D array.
 
         Returns:
@@ -459,7 +476,7 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
             out.unsafe_set(i, self[i, i])
         return out^
 
-    def todense(self) raises -> RealArray:
+    def todense(self) raises LinalgError -> RealArray:
         """The dense `nrows x ncols` array.
 
         Returns:
@@ -512,7 +529,7 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
     # Structural operations
     # ===------------------------------------------------------------------=== #
 
-    def transpose(self) raises -> Self:
+    def transpose(self) raises LinalgError -> Self:
         """The transpose, in CSR format.
 
         Returns:
@@ -550,7 +567,7 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
         out.data = data^
         return out^
 
-    def T(self) raises -> Self:
+    def T(self) raises LinalgError -> Self:
         """The transpose (alias of `transpose`).
 
         Returns:
@@ -577,7 +594,7 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
         self.indices.resize(w, 0)
         self.data.resize(w, 0)
 
-    def exclude_subset[S: IndexSet](self, subset: S) raises -> Self:
+    def exclude_subset[S: IndexSet](self, subset: S) raises LinalgError -> Self:
         """The matrix with the rows of `subset` emptied, so its products are
         zero on those cells (e.g. Dirichlet boundary values held fixed).
 
@@ -595,7 +612,9 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
         """
         return self._keep_rows(subset, False)
 
-    def restrict_to_subset[S: IndexSet](self, subset: S) raises -> Self:
+    def restrict_to_subset[
+        S: IndexSet
+    ](self, subset: S) raises LinalgError -> Self:
         """The matrix with only the rows of `subset` kept, so its products
         are zero off those cells.
 
@@ -613,9 +632,13 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
         """
         return self._keep_rows(subset, True)
 
-    def _keep_rows[S: IndexSet](self, subset: S, inside: Bool) raises -> Self:
+    def _keep_rows[
+        S: IndexSet
+    ](self, subset: S, inside: Bool) raises LinalgError -> Self:
         if subset.universe_size() != self.nrows:
-            raise Error("CSRMatrix: subset size differs from the row count")
+            raise LinalgError(
+                .shape, "CSRMatrix: subset size differs from the row count"
+            )
         var out = Self(self.nrows, self.ncols)
         out.indices = List[Int](capacity=len(self.indices))
         out.data = List[Float64](capacity=len(self.data))
@@ -627,7 +650,9 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
             out.indptr[i + 1] = len(out.indices)
         return out^
 
-    def select(self, rows: List[Int], cols: List[Int]) raises -> Self:
+    def select(
+        self, rows: List[Int], cols: List[Int]
+    ) raises LinalgError -> Self:
         """The submatrix `A[rows][:, cols]` (fancy indexing, in given order).
 
         Rows may repeat; columns may not.
@@ -644,19 +669,22 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
         """
         for i in rows:
             if i < 0 or i >= self.nrows:
-                raise Error(
-                    String("CSRMatrix.select: row ", i, " out of range")
+                raise LinalgError(
+                    .index, String("CSRMatrix.select: row ", i, " out of range")
                 )
         var colmap = List[Int](length=self.ncols, fill=-1)
         for j in range(len(cols)):
             if cols[j] < 0 or cols[j] >= self.ncols:
-                raise Error(
+                raise LinalgError(
+                    .index,
                     String(
                         "CSRMatrix.select: column ", cols[j], " out of range"
-                    )
+                    ),
                 )
             if colmap[cols[j]] != -1:
-                raise Error("CSRMatrix.select: repeated column index")
+                raise LinalgError(
+                    .index, "CSRMatrix.select: repeated column index"
+                )
             colmap[cols[j]] = j
         var r = List[Int]()
         var c = List[Int]()
@@ -671,7 +699,7 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
                     v.append(self.data[k])
         return Self.from_coo(len(rows), len(cols), r, c, v)
 
-    def select_rows(self, rows: List[Int]) raises -> Self:
+    def select_rows(self, rows: List[Int]) raises LinalgError -> Self:
         """The rows `A[rows]`, in given order.
 
         Args:
@@ -685,7 +713,7 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
         """
         return self.select(rows, _range(self.ncols))
 
-    def select_cols(self, cols: List[Int]) raises -> Self:
+    def select_cols(self, cols: List[Int]) raises LinalgError -> Self:
         """The columns `A[:, cols]`, in given order.
 
         Args:
@@ -715,7 +743,7 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
     # Arithmetic
     # ===------------------------------------------------------------------=== #
 
-    def __matmul__(self, other: Self) raises -> Self:
+    def __matmul__(self, other: Self) raises LinalgError -> Self:
         """The sparse matrix product `self @ other`.
 
         Args:
@@ -728,7 +756,7 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
             If `ncols` differs from `other.nrows`.
         """
         if self.ncols != other.nrows:
-            raise Error("CSRMatrix @: dimension mismatch")
+            raise LinalgError(.shape, "CSRMatrix @: dimension mismatch")
         var indptr = List[Int](capacity=self.nrows + 1)
         indptr.append(0)
         var indices = List[Int]()
@@ -769,7 +797,7 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
         out.data = data^
         return out^
 
-    def __matmul__(self, x: RealArray) raises -> RealArray:
+    def __matmul__(self, x: RealArray) raises LinalgError -> RealArray:
         """The matrix-vector product with a 1-D array.
 
         Args:
@@ -782,12 +810,12 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
             If `x.size` differs from `ncols`.
         """
         if x.size != self.ncols:
-            raise Error("CSRMatrix @ vector: dimension mismatch")
+            raise LinalgError(.shape, "CSRMatrix @ vector: dimension mismatch")
         var y = real_vector(self.nrows)
         self.matvec_into(x, y)
         return y^
 
-    def matvec_into(self, x: RealArray, mut y: RealArray) raises:
+    def matvec_into(self, x: RealArray, mut y: RealArray) raises LinalgError:
         """The matrix-vector product `self @ x`, written into `y`.
 
         Iterative solvers call this once per iteration with the same `y`,
@@ -803,7 +831,9 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
             If `x.size` differs from `ncols` or `y.size` from `nrows`.
         """
         if x.size != self.ncols or y.size != self.nrows:
-            raise Error("CSRMatrix.matvec_into: dimension mismatch")
+            raise LinalgError(
+                .shape, "CSRMatrix.matvec_into: dimension mismatch"
+            )
         var ip = self.indptr.unsafe_ptr()
         var ix = self.indices.unsafe_ptr()
         var dv = self.data.unsafe_ptr()
@@ -838,7 +868,7 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
         """
         return self.ncols
 
-    def apply_into(self, x: RealArray, mut y: RealArray) raises:
+    def apply_into(self, x: RealArray, mut y: RealArray) raises LinalgError:
         """`matvec_into`, for `LinearOperator`.
 
         Args:
@@ -925,7 +955,7 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
         """
         return self * -1.0
 
-    def __add__(self, other: Self) raises -> Self:
+    def __add__(self, other: Self) raises LinalgError -> Self:
         """The sum of two matrices of the same shape.
 
         Args:
@@ -939,7 +969,7 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
         """
         return self._combine(other, 1.0)
 
-    def __sub__(self, other: Self) raises -> Self:
+    def __sub__(self, other: Self) raises LinalgError -> Self:
         """The difference of two matrices of the same shape.
 
         Args:
@@ -957,9 +987,9 @@ struct CSRMatrix(Copyable, LinearOperator, Movable, Writable):
     # Private helpers
     # ===------------------------------------------------------------------=== #
 
-    def _combine(self, other: Self, sign: Float64) raises -> Self:
+    def _combine(self, other: Self, sign: Float64) raises LinalgError -> Self:
         if self.nrows != other.nrows or self.ncols != other.ncols:
-            raise Error("CSRMatrix +/-: shape mismatch")
+            raise LinalgError(.shape, "CSRMatrix +/-: shape mismatch")
         var indptr = List[Int](capacity=self.nrows + 1)
         indptr.append(0)
         var indices = List[Int]()

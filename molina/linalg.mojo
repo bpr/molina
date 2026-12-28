@@ -42,6 +42,7 @@ from std.math import isfinite, sqrt
 from std.memory import ArcPointer
 
 from molina.diagonal import DiagonalOperator
+from molina.errors import LinalgError
 from molina.operator import Identity, LinearOperator, Preconditioner
 from molina.sparse import CSRMatrix
 from molina.utils import (
@@ -260,7 +261,7 @@ struct NullSpace(ImplicitlyCopyable, Movable, Sized):
 
     var _basis: ArcPointer[List[RealArray]]
 
-    def __init__(out self, vectors: List[RealArray]) raises:
+    def __init__(out self, vectors: List[RealArray]) raises LinalgError:
         """Orthonormalize the vectors spanning a kernel.
 
         Modified Gram–Schmidt, applied twice ("twice is enough": the result
@@ -277,13 +278,14 @@ struct NullSpace(ImplicitlyCopyable, Movable, Sized):
             ones (less than `1e-10` of its norm is new).
         """
         if len(vectors) == 0:
-            raise Error("NullSpace: no vectors")
+            raise LinalgError(.shape, "NullSpace: no vectors")
         var n = vectors[0].size
         var basis = List[RealArray]()
         for i in range(len(vectors)):
             ref v = vectors[i]
             if v.size != n:
-                raise Error(
+                raise LinalgError(
+                    .shape,
                     String(
                         "NullSpace: vector ",
                         i,
@@ -291,30 +293,33 @@ struct NullSpace(ImplicitlyCopyable, Movable, Sized):
                         v.size,
                         ", not ",
                         n,
-                    )
+                    ),
                 )
             var w = v.copy()
             var size = norm2(w)
             if not isfinite(size):
-                raise Error(String("NullSpace: vector ", i, " is not finite"))
+                raise LinalgError(
+                    .value, String("NullSpace: vector ", i, " is not finite")
+                )
             for _ in range(2):
                 for ref q in basis:
                     axpy(-dot(q, w), q, w)
             var left = norm2(w)
             if not left > 1e-10 * size:
-                raise Error(
+                raise LinalgError(
+                    .value,
                     String(
                         "NullSpace: vector ",
                         i,
                         " depends on the ones before it",
-                    )
+                    ),
                 )
             _scale(w, 1 / left)
             basis.append(w^)
         self._basis = ArcPointer(basis^)
 
     @staticmethod
-    def constants(n: Int) raises -> NullSpace:
+    def constants(n: Int) raises LinalgError -> NullSpace:
         """The constant vectors: the kernel of a Laplacian on 0-cochains of a
         connected mesh without Dirichlet conditions.
 
@@ -328,7 +333,7 @@ struct NullSpace(ImplicitlyCopyable, Movable, Sized):
             If `n` is not positive.
         """
         if n <= 0:
-            raise Error("NullSpace.constants: n must be positive")
+            raise LinalgError(.value, "NullSpace.constants: n must be positive")
         var ones = List[RealArray]()
         ones.append(RealArray.ones(n))
         return NullSpace(ones)
@@ -373,7 +378,7 @@ struct NullSpace(ImplicitlyCopyable, Movable, Sized):
 
 def _require_kernel[
     Op: LinearOperator
-](A: Op, ns: NullSpace, scale: Float64, who: String) raises:
+](A: Op, ns: NullSpace, scale: Float64, who: String) raises LinalgError:
     """Raise unless `A` maps each null-space vector to (nearly) zero.
 
     `scale` estimates `||A||` (from the symmetry probes); a basis vector
@@ -383,21 +388,23 @@ def _require_kernel[
     """
     var n = A.num_rows()
     if ns.size() != n:
-        raise Error(
+        raise LinalgError(
+            .shape,
             String(
                 who,
                 ": the null space has vectors of length ",
                 ns.size(),
                 ", not ",
                 n,
-            )
+            ),
         )
     var Aq = real_vector(n)
     for i in range(len(ns)):
         A.apply_into(ns._basis[][i], Aq)
         var r = norm2(Aq)
         if r > 1.4901161193847656e-08 * scale:
-            raise Error(
+            raise LinalgError(
+                .value,
                 String(
                     who,
                     ": null-space vector ",
@@ -407,7 +414,7 @@ def _require_kernel[
                     ", ||A|| about ",
                     scale,
                     ")",
-                )
+                ),
             )
 
 
@@ -421,7 +428,7 @@ def _start[
     mut rhs: RealArray,
     mut x: RealArray,
     mut r: RealArray,
-) raises:
+) raises LinalgError:
     """Remove the kernel from the right-hand side `rhs` (a copy of `b`), and
     set the starting iterate `x` (zero on entry) and its residual `r` (a
     copy of `b` on entry). Without `x0` and `nullspace`, nothing changes.
@@ -440,7 +447,9 @@ def _start[
         return
     ref guess = x0.value()
     if guess.size != n:
-        raise Error(String(who, ": x0 has length ", guess.size, ", not ", n))
+        raise LinalgError(
+            .shape, String(who, ": x0 has length ", guess.size, ", not ", n)
+        )
     x = guess.copy()
     if nullspace:
         nullspace.value().remove_from(x)
@@ -462,7 +471,7 @@ def cg[
     x0: Optional[RealArray] = None,
     nullspace: Optional[NullSpace] = None,
     ritz: Bool = False,
-) raises -> SolveResult[RealArray]:
+) raises LinalgError -> SolveResult[RealArray]:
     """Conjugate gradients for `A x = b`, `A` symmetric positive semidefinite.
 
     Stops when `||b - A x|| <= max(rtol * ||b||, atol)`, as SciPy's `cg`
@@ -523,7 +532,7 @@ def cg[
     x0: Optional[RealArray] = None,
     nullspace: Optional[NullSpace] = None,
     ritz: Bool = False,
-) raises -> SolveResult[RealArray]:
+) raises LinalgError -> SolveResult[RealArray]:
     """Preconditioned conjugate gradients for `A x = b`.
 
     `M` approximates `A^-1`; the iterates are those of CG on
@@ -578,12 +587,12 @@ def cg[
     """
     var n = A.num_rows()
     if A.num_cols() != n or b.size != n:
-        raise Error("cg: dimension mismatch")
+        raise LinalgError(.shape, "cg: dimension mismatch")
     if M.num_rows() != n or M.num_cols() != n:
-        raise Error("cg: the preconditioner is not n x n")
+        raise LinalgError(.shape, "cg: the preconditioner is not n x n")
     var limit = maxiter.value() if maxiter else 10 * n
     if limit < 0:
-        raise Error("cg: maxiter must be >= 0")
+        raise LinalgError(.value, "cg: maxiter must be >= 0")
     var scale = _require_symmetric(A, "cg")
     if nullspace:
         _require_kernel(A, nullspace.value(), scale, "cg")
@@ -657,7 +666,7 @@ def _cg_result(
     ritz: Bool,
     alphas: List[Float64],
     betas: List[Float64],
-) raises -> SolveResult[RealArray]:
+) raises LinalgError -> SolveResult[RealArray]:
     """`cg`'s result, with the Ritz values of its Lanczos tridiagonal when
     asked for: from `k` step lengths and the `k - 1` ratios between them.
     """
@@ -689,7 +698,7 @@ def minres[
     x0: Optional[RealArray] = None,
     nullspace: Optional[NullSpace] = None,
     ritz: Bool = False,
-) raises -> SolveResult[RealArray]:
+) raises LinalgError -> SolveResult[RealArray]:
     """MINRES for `A x = b`, `A` symmetric, possibly indefinite or singular.
 
     Paige and Saunders' minimum-residual method: the k-th iterate
@@ -755,7 +764,7 @@ def minres[
     x0: Optional[RealArray] = None,
     nullspace: Optional[NullSpace] = None,
     ritz: Bool = False,
-) raises -> SolveResult[RealArray]:
+) raises LinalgError -> SolveResult[RealArray]:
     """Preconditioned MINRES for `A x = b`, `A` symmetric.
 
     With a preconditioner `M` (symmetric positive definite, approximating
@@ -802,12 +811,12 @@ def minres[
     """
     var n = A.num_rows()
     if A.num_cols() != n or b.size != n:
-        raise Error("minres: dimension mismatch")
+        raise LinalgError(.shape, "minres: dimension mismatch")
     if M.num_rows() != n or M.num_cols() != n:
-        raise Error("minres: the preconditioner is not n x n")
+        raise LinalgError(.shape, "minres: the preconditioner is not n x n")
     var limit = maxiter.value() if maxiter else 10 * n
     if limit < 0:
-        raise Error("minres: maxiter must be >= 0")
+        raise LinalgError(.value, "minres: maxiter must be >= 0")
     var scale = _require_symmetric(A, "minres")
     if nullspace:
         _require_kernel(A, nullspace.value(), scale, "minres")
@@ -941,7 +950,7 @@ def _minres_result(
     ritz: Bool,
     alfas: List[Float64],
     betas: List[Float64],
-) raises -> SolveResult[RealArray]:
+) raises LinalgError -> SolveResult[RealArray]:
     """`minres`'s result, with the Ritz values of its Lanczos tridiagonal
     when asked for: diagonal `alfas`, off-diagonal the `betas` between them.
     """
@@ -994,7 +1003,7 @@ def eigenvalue_range[
     *,
     steps: Int = 10,
     nullspace: Optional[NullSpace] = None,
-) raises -> EigenvalueRange:
+) raises LinalgError -> EigenvalueRange:
     """Estimate the extreme eigenvalues of a symmetric positive definite
     operator; see the preconditioned overload.
 
@@ -1025,7 +1034,7 @@ def eigenvalue_range[
     M: P,
     steps: Int = 10,
     nullspace: Optional[NullSpace] = None,
-) raises -> EigenvalueRange:
+) raises LinalgError -> EigenvalueRange:
     """Estimate the extreme eigenvalues of `M A`, `A` symmetric positive
     definite (or semidefinite, with its kernel given), `M` a preconditioner.
 
@@ -1060,9 +1069,9 @@ def eigenvalue_range[
     """
     var n = A.num_rows()
     if steps <= 0:
-        raise Error("eigenvalue_range: steps must be positive")
+        raise LinalgError(.value, "eigenvalue_range: steps must be positive")
     if n == 0:
-        raise Error("eigenvalue_range: the operator is empty")
+        raise LinalgError(.shape, "eigenvalue_range: the operator is empty")
     var kernel = len(nullspace.value()) if nullspace else 0
     var b = probe_vector(n, 3)
     var res = cg(
@@ -1076,13 +1085,18 @@ def eigenvalue_range[
         ritz=True,
     )
     if res.stop == StopReason.breakdown:
-        raise Error(
-            "eigenvalue_range: CG broke down; the preconditioned operator"
-            " is not positive definite"
+        raise LinalgError(
+            .not_definite,
+            (
+                "eigenvalue_range: CG broke down; the preconditioned operator"
+                " is not positive definite"
+            ),
         )
     ref w = res.ritz_values.value()
     if w.size == 0:
-        raise Error("eigenvalue_range: no Krylov space (b is in the kernel)")
+        raise LinalgError(
+            .value, "eigenvalue_range: no Krylov space (b is in the kernel)"
+        )
     return EigenvalueRange(w.unsafe_get(0), w.unsafe_get(w.size - 1), w.size)
 
 
@@ -1099,7 +1113,7 @@ struct DenseCholesky(Movable, Preconditioner):
 
     var _L: RealArray
 
-    def __init__(out self, A: CSRMatrix) raises:
+    def __init__(out self, A: CSRMatrix) raises LinalgError:
         """Factor `A = L L^T`.
 
         Args:
@@ -1110,7 +1124,7 @@ struct DenseCholesky(Movable, Preconditioner):
             vectors), or not positive definite.
         """
         if A.nrows != A.ncols:
-            raise Error("DenseCholesky: the matrix is not square")
+            raise LinalgError(.shape, "DenseCholesky: the matrix is not square")
         _ = _require_symmetric(A, "DenseCholesky")
         self._L = dense.cholesky(A.todense())
 
@@ -1130,7 +1144,7 @@ struct DenseCholesky(Movable, Preconditioner):
         """
         return self._L.rows()
 
-    def apply_into(self, x: RealArray, mut y: RealArray) raises:
+    def apply_into(self, x: RealArray, mut y: RealArray) raises LinalgError:
         """Solve `A y = x` by two triangular solves.
 
         Args:
@@ -1142,7 +1156,9 @@ struct DenseCholesky(Movable, Preconditioner):
         """
         var n = self._L.rows()
         if x.size != n or y.size != n:
-            raise Error("DenseCholesky.apply_into: dimension mismatch")
+            raise LinalgError(
+                .shape, "DenseCholesky.apply_into: dimension mismatch"
+            )
         # L z = x, then L^T y = z
         for i in range(n):
             var s = x.unsafe_get(i)
@@ -1156,7 +1172,7 @@ struct DenseCholesky(Movable, Preconditioner):
             y.unsafe_set(i, s / self._L.unsafe_get(i * n + i))
 
 
-def jacobi(A: CSRMatrix) raises -> DiagonalOperator:
+def jacobi(A: CSRMatrix) raises LinalgError -> DiagonalOperator:
     """The Jacobi preconditioner of a square matrix: `1 / |a_ii|`.
 
     The absolute value keeps it positive definite for an indefinite `A`
@@ -1174,19 +1190,21 @@ def jacobi(A: CSRMatrix) raises -> DiagonalOperator:
         (a saddle-point block, for example, has zeros there).
     """
     if A.nrows != A.ncols:
-        raise Error("jacobi: the matrix is not square")
+        raise LinalgError(.shape, "jacobi: the matrix is not square")
     var out = List[Float64](capacity=A.nrows)
     for i in range(A.nrows):
         var a = A[i, i]
         if a == 0 or not isfinite(a):
-            raise Error(String("jacobi: the diagonal entry ", i, " is ", a))
+            raise LinalgError(
+                .singular, String("jacobi: the diagonal entry ", i, " is ", a)
+            )
         out.append(1 / abs(a))
     return DiagonalOperator(out^)
 
 
 def _require_symmetric[
     Op: LinearOperator
-](A: Op, who: String) raises -> Float64:
+](A: Op, who: String) raises LinalgError -> Float64:
     """Raise unless `u^T A w = w^T A u` on two probe vectors, to rounding.
 
     Two products with `A`; a non-symmetric `A` fails for all but a
@@ -1207,7 +1225,8 @@ def _require_symmetric[
     var wAu = dot(w, Au)
     var scale = norm2(u) * norm2(Aw) + norm2(w) * norm2(Au)
     if isfinite(uAw) and isfinite(wAu) and abs(uAw - wAu) > 1e-8 * scale:
-        raise Error(
+        raise LinalgError(
+            .not_symmetric,
             String(
                 who,
                 ": the operator is not symmetric (u^T A w = ",
@@ -1215,7 +1234,7 @@ def _require_symmetric[
                 ", w^T A u = ",
                 wAu,
                 ")",
-            )
+            ),
         )
     return max(norm2(Au) / norm2(u), norm2(Aw) / norm2(w))
 
@@ -1226,7 +1245,7 @@ def lsqr(
     atol: Float64 = 1e-8,
     btol: Float64 = 1e-8,
     iter_lim: Optional[Int] = None,
-) raises -> SolveResult[RealArray]:
+) raises LinalgError -> SolveResult[RealArray]:
     """LSQR: the minimum-norm least-squares solution of `A x ~= b`.
 
     Follows Paige and Saunders (ACM TOMS 8, 1982) without damping; stops on
@@ -1252,10 +1271,10 @@ def lsqr(
     var m = A.nrows
     var n = A.ncols
     if b.size != m:
-        raise Error("lsqr: dimension mismatch")
+        raise LinalgError(.shape, "lsqr: dimension mismatch")
     var limit = iter_lim.value() if iter_lim else 2 * n
     if limit < 0:
-        raise Error("lsqr: iter_lim must be >= 0")
+        raise LinalgError(.value, "lsqr: iter_lim must be >= 0")
     var At = A.transpose()
     var x = real_vector(n)
     var u = b.copy()
@@ -1316,7 +1335,7 @@ def spsolve(
     b: RealArray,
     *,
     method: DirectMethod = DirectMethod.dense_lu,
-) raises -> RealArray:
+) raises LinalgError -> RealArray:
     """Solve the square non-singular system `A x = b` directly.
 
     By default factors a dense copy of `A` with partial pivoting, so it
@@ -1341,7 +1360,7 @@ def spsolve(
             `A` is structurally singular.
     """
     if A.nrows != A.ncols or b.size != A.nrows:
-        raise Error("spsolve: dimension mismatch")
+        raise LinalgError(.shape, "spsolve: dimension mismatch")
     if method == DirectMethod.sparse_ldlt:
         return SparseLDLT(A).solve(b)
     if method == DirectMethod.sparse_lu:
@@ -1349,7 +1368,9 @@ def spsolve(
     return dense.solve(A.todense(), b)
 
 
-def eigh_generalized(K: RealArray, M: RealArray) raises -> EighResult:
+def eigh_generalized(
+    K: RealArray, M: RealArray
+) raises LinalgError -> EighResult:
     """Eigenpairs of `K x = lambda M x`, `K` symmetric, `M` symmetric positive definite.
 
     Reduces to the standard problem `L^-1 K L^-T y = lambda y` with
@@ -1371,7 +1392,9 @@ def eigh_generalized(K: RealArray, M: RealArray) raises -> EighResult:
     """
     var n = M.rows()
     if M.cols() != n or K.rows() != n or K.cols() != n:
-        raise Error("eigh_generalized: K and M must both be n x n")
+        raise LinalgError(
+            .shape, "eigh_generalized: K and M must both be n x n"
+        )
     var L = dense.cholesky(M)
     # C = L^-1 K L^-T, by two triangular solves
     var Y = _forward(L, K)
@@ -1381,7 +1404,9 @@ def eigh_generalized(K: RealArray, M: RealArray) raises -> EighResult:
     return eig^
 
 
-def eigh_generalized(K: RealArray, M: DiagonalOperator) raises -> EighResult:
+def eigh_generalized(
+    K: RealArray, M: DiagonalOperator
+) raises LinalgError -> EighResult:
     """Eigenpairs of `K x = lambda M x`, `K` symmetric, `M` diagonal and positive.
 
     With `M = D^2` the problem is the standard one `D^-1 K D^-1 y = lambda y`,
@@ -1404,19 +1429,20 @@ def eigh_generalized(K: RealArray, M: DiagonalOperator) raises -> EighResult:
     """
     var n = len(M)
     if K.rows() != n or K.cols() != n:
-        raise Error("eigh_generalized: K and M differ in shape")
+        raise LinalgError(.shape, "eigh_generalized: K and M differ in shape")
     var scale = List[Float64](capacity=n)
     for i in range(n):
         var m = M.values[i]
         if not m > 0:
-            raise Error(
+            raise LinalgError(
+                .not_definite,
                 String(
                     "eigh_generalized: M is not positive definite (M[",
                     i,
                     "] = ",
                     m,
                     ")",
-                )
+                ),
             )
         scale.append(1 / sqrt(m))
     var C = real_array(n, n)
@@ -1465,7 +1491,7 @@ def _xpby(x: RealArray, beta: Float64, mut y: RealArray):
         i += 1
 
 
-def _transpose(A: RealArray) raises -> RealArray:
+def _transpose(A: RealArray) raises LinalgError -> RealArray:
     var r = A.rows()
     var c = A.cols()
     var out = real_array(c, r)
@@ -1475,7 +1501,7 @@ def _transpose(A: RealArray) raises -> RealArray:
     return out^
 
 
-def _forward(L: RealArray, B: RealArray) raises -> RealArray:
+def _forward(L: RealArray, B: RealArray) raises LinalgError -> RealArray:
     """Solve `L X = B` for lower-triangular `L`, a row of `X` at a time."""
     var n = L.rows()
     var m = B.cols()
@@ -1489,7 +1515,9 @@ def _forward(L: RealArray, B: RealArray) raises -> RealArray:
     return X^
 
 
-def _backward_transposed(L: RealArray, B: RealArray) raises -> RealArray:
+def _backward_transposed(
+    L: RealArray, B: RealArray
+) raises LinalgError -> RealArray:
     """Solve `L^T X = B` for lower-triangular `L`, a row of `X` at a time."""
     var n = L.rows()
     var m = B.cols()

@@ -14,6 +14,7 @@ complete runnable programs, see [`examples/`](../examples/).
 
 - [Choosing a solver](#choosing-a-solver)
 - [Imports](#imports)
+- [Errors](#errors)
 - [Vectors and dense arrays](#vectors-and-dense-arrays)
 - [Sparse matrices and diagonal operators](#sparse-matrices-and-diagonal-operators)
 - [Matrix-free operators and preconditioners](#matrix-free-operators-and-preconditioners)
@@ -112,6 +113,45 @@ when needed:
   `fset`, `scaled`
 - `molina.parallel`: `parallel_ranges`, `num_chunks`, `max_threads`,
   `chunk_scratch`
+
+---
+
+## Errors
+
+Everything in molina that raises, raises a `LinalgError`: a `message`,
+which printing it shows, and a `kind` to handle some failures and not
+others.
+
+```mojo
+from molina import CSRMatrix, LinalgError, SparseCholesky
+
+def is_positive_definite(A: CSRMatrix) raises LinalgError -> Bool:
+    try:
+        _ = SparseCholesky(A)
+        return True
+    except e:
+        if e.kind == .not_definite:
+            return False
+        raise e^
+```
+
+| `LinalgErrorKind` | What went wrong |
+|---|---|
+| `shape` | sizes do not fit, or a matrix that must be square is not |
+| `index` | an index is out of range, or given twice |
+| `value` | an argument is outside the values it can have |
+| `structure` | a sparse matrix's arrays or a permutation are inconsistent |
+| `singular` | a matrix is singular, or too close to it to be factored |
+| `not_definite` | a matrix that must be positive definite is not |
+| `not_symmetric` | a matrix that must be symmetric is not |
+| `not_converged` | an eigensolver did not converge in its iterations |
+| `external` | Python, or an operator of yours, failed |
+| `internal` | a bug in molina |
+
+Later releases can add kinds, so give a `match` on them a `case _`.
+`cg`, `minres` and `lsqr` do not raise when they stop early: read
+`SolveResult.stop`. A function with plain `raises` can call molina as it
+is: a `LinalgError` becomes an `Error` with the same message.
 
 ---
 
@@ -287,7 +327,7 @@ over two traits from `molina.operator`:
 
 1. **`LinearOperator`**: requires `num_rows(self) -> Int`,
    `num_cols(self) -> Int`, and
-   `apply_into(self, x: RealArray, mut y: RealArray) raises`.
+   `apply_into(self, x: RealArray, mut y: RealArray) raises LinalgError`.
    `CSRMatrix`, `DiagonalOperator`, `Identity`, `SparseLDLT`,
    `SparseCholesky`, `SparseLU`, `DenseCholesky`, `SmoothedAggregation`,
    and `BlockDiagonal` all implement `LinearOperator`.
@@ -304,7 +344,7 @@ stencil, a sum of terms, or a block operator you do not want to
 assemble), implement `LinearOperator`:
 
 ```mojo
-from molina import LinearOperator, RealArray, cg, real_vector
+from molina import LinalgError, LinearOperator, RealArray, cg, real_vector
 
 struct Stencil1D(LinearOperator, Movable):
     var n: Int
@@ -318,7 +358,7 @@ struct Stencil1D(LinearOperator, Movable):
     def num_cols(self) -> Int:
         return self.n
 
-    def apply_into(self, x: RealArray, mut y: RealArray) raises:
+    def apply_into(self, x: RealArray, mut y: RealArray) raises LinalgError:
         for i in range(self.n):
             var v = 2.0 * x.unsafe_get(i)
             if i > 0:
@@ -329,7 +369,9 @@ struct Stencil1D(LinearOperator, Movable):
 ```
 
 See [`examples/least_squares_and_operators.mojo`](../examples/least_squares_and_operators.mojo)
-for a runnable example.
+for a runnable example. The trait's `raises LinalgError` is part of the
+signature: an operator that fails for a reason of its own raises
+`LinalgError(.external, message)`.
 
 ### Built-in preconditioners
 

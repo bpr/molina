@@ -17,6 +17,7 @@ diagonal block, and a vertex at the origin gives a zero first pivot).
 
 from std.math import sqrt
 
+from molina.errors import LinalgError
 from molina.operator import Identity, LinearOperator
 from molina.utils import (
     RealArray,
@@ -80,7 +81,7 @@ struct EighResult(Copyable, Movable):
 
     def residuals[
         KOp: LinearOperator, MOp: LinearOperator
-    ](self, K: KOp, M: MOp) raises -> RealArray:
+    ](self, K: KOp, M: MOp) raises LinalgError -> RealArray:
         """The backward error of each eigenpair of `K x = lambda M x`.
 
         For eigenpair `(lambda, x)`,
@@ -116,7 +117,9 @@ struct EighResult(Copyable, Movable):
         """
         return _residuals(self.values, self.vectors, K, M)
 
-    def residuals(self, K: RealArray, M: RealArray) raises -> RealArray:
+    def residuals(
+        self, K: RealArray, M: RealArray
+    ) raises LinalgError -> RealArray:
         """The backward errors for dense `K` and `M`; see the generic
         overload.
 
@@ -134,7 +137,7 @@ struct EighResult(Copyable, Movable):
 
     def residuals[
         MOp: LinearOperator
-    ](self, K: RealArray, M: MOp) raises -> RealArray:
+    ](self, K: RealArray, M: MOp) raises LinalgError -> RealArray:
         """The backward errors for a dense `K` and another mass matrix,
         such as a Hodge star; see the generic overload.
 
@@ -153,7 +156,7 @@ struct EighResult(Copyable, Movable):
         """
         return _residuals(self.values, self.vectors, _Dense(K), M)
 
-    def residuals(self, A: RealArray) raises -> RealArray:
+    def residuals(self, A: RealArray) raises LinalgError -> RealArray:
         """The backward errors of the standard problem `A x = lambda x`,
         as `eigh` solves it; see the generic overload.
 
@@ -179,9 +182,9 @@ struct _Dense(LinearOperator):
     var rows: Int
     var cols: Int
 
-    def __init__(out self, a: RealArray) raises:
+    def __init__(out self, a: RealArray) raises LinalgError:
         if a.ndim != 2:
-            raise Error("expected a matrix")
+            raise LinalgError(.shape, "expected a matrix")
         self.a = a.copy()
         self.rows = a.rows()
         self.cols = a.cols()
@@ -192,9 +195,9 @@ struct _Dense(LinearOperator):
     def num_cols(self) -> Int:
         return self.cols
 
-    def apply_into(self, x: RealArray, mut y: RealArray) raises:
+    def apply_into(self, x: RealArray, mut y: RealArray) raises LinalgError:
         if x.size != self.cols or y.size != self.rows:
-            raise Error("dense matrix: dimension mismatch")
+            raise LinalgError(.shape, "dense matrix: dimension mismatch")
         for i in range(self.rows):
             var s: Float64 = 0
             var off = i * self.cols
@@ -205,25 +208,30 @@ struct _Dense(LinearOperator):
 
 def _residuals[
     KOp: LinearOperator, MOp: LinearOperator
-](values: RealArray, vectors: RealArray, K: KOp, M: MOp) raises -> RealArray:
+](
+    values: RealArray, vectors: RealArray, K: KOp, M: MOp
+) raises LinalgError -> RealArray:
     """The backward error of each eigenpair (`vectors` holds them as the
     columns of an `n x m` array, `m` pairs: all of them from `eigh`, a
     few from `eigsh`); see `EighResult.residuals`."""
     var m = values.size
     var n = vectors.size // m if m > 0 else K.num_rows()
     if m > 0 and vectors.size != n * m:
-        raise Error(
+        raise LinalgError(
+            .shape,
             String(
                 "residuals: ", vectors.size, " vector entries for ", m, " pairs"
-            )
+            ),
         )
     if K.num_rows() != n or K.num_cols() != n:
-        raise Error(
-            String("residuals: K is not ", n, " x ", n, " (the vectors' size)")
+        raise LinalgError(
+            .shape,
+            String("residuals: K is not ", n, " x ", n, " (the vectors' size)"),
         )
     if M.num_rows() != n or M.num_cols() != n:
-        raise Error(
-            String("residuals: M is not ", n, " x ", n, " (the vectors' size)")
+        raise LinalgError(
+            .shape,
+            String("residuals: M is not ", n, " x ", n, " (the vectors' size)"),
         )
     var out = real_vector(m)
     if m == 0:
@@ -252,7 +260,7 @@ def _residuals[
     return out^
 
 
-def _norm_lower_bound[Op: LinearOperator](A: Op) raises -> Float64:
+def _norm_lower_bound[Op: LinearOperator](A: Op) raises LinalgError -> Float64:
     """`max ||A x|| / ||x||` over 30 power-iteration steps: a lower bound on
     the 2-norm, close to it for a symmetric `A` (within a few percent
     unless the top singular values are clustered, where any of them will
@@ -275,7 +283,7 @@ def _norm_lower_bound[Op: LinearOperator](A: Op) raises -> Float64:
     return best
 
 
-def lu_factor(A: RealArray) raises -> LUFactors:
+def lu_factor(A: RealArray) raises LinalgError -> LUFactors:
     """Factor a square matrix as `P A = L U` with partial pivoting.
 
     Args:
@@ -289,7 +297,7 @@ def lu_factor(A: RealArray) raises -> LUFactors:
             nearly singular matrices factor without error).
     """
     if A.ndim != 2 or A.rows() != A.cols():
-        raise Error("lu_factor: expected a square matrix")
+        raise LinalgError(.shape, "lu_factor: expected a square matrix")
     var n = A.rows()
     var lu = real_array(n, n)
     for i in range(n * n):
@@ -307,7 +315,7 @@ def lu_factor(A: RealArray) raises -> LUFactors:
                 best = v
                 p = i
         if best == 0:
-            raise Error("lu_factor: matrix is singular")
+            raise LinalgError(.singular, "lu_factor: matrix is singular")
         if p != k:
             for j in range(n):
                 var t = lu.unsafe_get(k * n + j)
@@ -324,7 +332,7 @@ def lu_factor(A: RealArray) raises -> LUFactors:
     return LUFactors(lu^, perm^, sign)
 
 
-def lu_solve(F: LUFactors, B: RealArray) raises -> RealArray:
+def lu_solve(F: LUFactors, B: RealArray) raises LinalgError -> RealArray:
     """Solve `A X = B` from the factors of `A`; `B` is 1-D or 2-D.
 
     Args:
@@ -340,7 +348,7 @@ def lu_solve(F: LUFactors, B: RealArray) raises -> RealArray:
     var n = F.lu.rows()
     var m = 1 if B.ndim == 1 else B.cols()
     if B.rows() != n:
-        raise Error("lu_solve: dimension mismatch")
+        raise LinalgError(.shape, "lu_solve: dimension mismatch")
     var X = real_vector(n) if B.ndim == 1 else real_array(n, m)
     if m == 1:
         for i in range(n):
@@ -367,7 +375,7 @@ def lu_solve(F: LUFactors, B: RealArray) raises -> RealArray:
     return X^
 
 
-def solve(A: RealArray, B: RealArray) raises -> RealArray:
+def solve(A: RealArray, B: RealArray) raises LinalgError -> RealArray:
     """Solve `A X = B` for a square non-singular `A`; `B` is 1-D or 2-D.
 
     Args:
@@ -383,7 +391,7 @@ def solve(A: RealArray, B: RealArray) raises -> RealArray:
     return lu_solve(lu_factor(A), B)
 
 
-def det(A: RealArray) raises -> Float64:
+def det(A: RealArray) raises LinalgError -> Float64:
     """Determinant of a square matrix (0 if singular).
 
     Args:
@@ -396,7 +404,7 @@ def det(A: RealArray) raises -> Float64:
         If `A` is not a square 2-D array.
     """
     if A.ndim != 2 or A.rows() != A.cols():
-        raise Error("det: expected a square matrix")
+        raise LinalgError(.shape, "det: expected a square matrix")
     var n = A.rows()
     if n == 1:
         return A.unsafe_get(0)
@@ -414,7 +422,7 @@ def det(A: RealArray) raises -> Float64:
         return 0.0
 
 
-def inv(A: RealArray) raises -> RealArray:
+def inv(A: RealArray) raises LinalgError -> RealArray:
     """Inverse of a square non-singular matrix.
 
     Args:
@@ -430,7 +438,7 @@ def inv(A: RealArray) raises -> RealArray:
     return solve(A, RealArray.identity(n))
 
 
-def cholesky(A: RealArray) raises -> RealArray:
+def cholesky(A: RealArray) raises LinalgError -> RealArray:
     """Lower-triangular `L` with `A = L L^T` for symmetric positive definite `A`.
 
     Only the lower triangle of `A` is read; squareness is not checked.
@@ -447,12 +455,14 @@ def cholesky(A: RealArray) raises -> RealArray:
     """
     var n = A.rows()
     if n != A.cols():
-        raise Error("cholesky: expected a square matrix")
+        raise LinalgError(.shape, "cholesky: expected a square matrix")
     var L = real_array(n, n)
     for j in range(n):
         var s = A.unsafe_get(j * n + j) - _dot_at(L, j * n, L, j * n, j)
         if s <= 0:
-            raise Error("cholesky: matrix is not positive definite")
+            raise LinalgError(
+                .not_definite, "cholesky: matrix is not positive definite"
+            )
         var d = sqrt(s)
         L.unsafe_set(j * n + j, d)
         for i in range(j + 1, n):
@@ -461,7 +471,7 @@ def cholesky(A: RealArray) raises -> RealArray:
     return L^
 
 
-def eigh(A: RealArray) raises -> EighResult:
+def eigh(A: RealArray) raises LinalgError -> EighResult:
     """Eigenvalues (ascending) and eigenvectors (columns) of a symmetric matrix.
 
     Householder reduction to tridiagonal form followed by the implicit QL
@@ -485,7 +495,7 @@ def eigh(A: RealArray) raises -> EighResult:
     """
     var n = A.rows()
     if n != A.cols():
-        raise Error("eigh: expected a square matrix")
+        raise LinalgError(.shape, "eigh: expected a square matrix")
     if n == 0:  # _tred2 and _tql2 assume n >= 1
         return EighResult(real_vector(0), real_array(0, 0))
     # V holds the matrix, then the transposed accumulated transformations:
@@ -510,7 +520,7 @@ def eigh(A: RealArray) raises -> EighResult:
 
 def tridiagonal_eigenvalues(
     diagonal: List[Float64], off_diagonal: List[Float64]
-) raises -> RealArray:
+) raises LinalgError -> RealArray:
     """The eigenvalues (ascending) of a symmetric tridiagonal matrix.
 
     The implicit QL method (EISPACK's `tql2`) without eigenvectors, so
@@ -536,14 +546,15 @@ def tridiagonal_eigenvalues(
     """
     var n = len(diagonal)
     if len(off_diagonal) != max(n - 1, 0):
-        raise Error(
+        raise LinalgError(
+            .shape,
             String(
                 "tridiagonal_eigenvalues: ",
                 len(off_diagonal),
                 " off-diagonal entries for ",
                 n,
                 " diagonal ones",
-            )
+            ),
         )
     if n == 0:
         return real_vector(0)
@@ -646,7 +657,7 @@ def _tql2[
     vectors: Bool = True
 ](
     n: Int, mut V: List[Float64], mut d: List[Float64], mut e: List[Float64]
-) raises:
+) raises LinalgError:
     """EISPACK's implicit QL on the tridiagonal (`d`, `e`), `e[i]` coupling
     `i - 1` and `i`; with `vectors`, the rotations are applied to the rows
     of `V` too."""
@@ -668,7 +679,9 @@ def _tql2[
             while True:
                 iters += 1
                 if iters > 100:
-                    raise Error("eigh: QL iteration did not converge")
+                    raise LinalgError(
+                        .not_converged, "eigh: QL iteration did not converge"
+                    )
                 var g = d.unsafe_get(l)
                 var p = (d.unsafe_get(l + 1) - g) / (2 * e.unsafe_get(l))
                 var r = _hypot(p, 1.0)
@@ -787,7 +800,7 @@ struct CompleteOrthogonalDecomposition(Movable):
     var max_pivot: Float64
     """The largest magnitude on `R`'s diagonal."""
 
-    def __init__(out self, A: RealArray) raises:
+    def __init__(out self, A: RealArray) raises LinalgError:
         """Factors `A`, with the default rank threshold.
 
         Args:
@@ -799,7 +812,9 @@ struct CompleteOrthogonalDecomposition(Movable):
         var size = min(A.rows(), A.cols())
         self = Self(A, threshold=_eps * Float64(max(size, 1)))
 
-    def __init__(out self, A: RealArray, *, threshold: Float64) raises:
+    def __init__(
+        out self, A: RealArray, *, threshold: Float64
+    ) raises LinalgError:
         """Factors `A`.
 
         Args:
@@ -811,7 +826,9 @@ struct CompleteOrthogonalDecomposition(Movable):
             If `A` is not a matrix.
         """
         if A.ndim != 2:
-            raise Error("CompleteOrthogonalDecomposition: expected a matrix")
+            raise LinalgError(
+                .shape, "CompleteOrthogonalDecomposition: expected a matrix"
+            )
         var m = A.rows()
         var n = A.cols()
         var size = min(m, n)
@@ -953,7 +970,7 @@ struct CompleteOrthogonalDecomposition(Movable):
             s += x * x
         return sqrt(s)
 
-    def solve(self, b: RealArray) raises -> RealArray:
+    def solve(self, b: RealArray) raises LinalgError -> RealArray:
         """The minimum-norm least-squares solution of `A x = b`: among the
         `x` minimizing `|A x - b|`, the shortest (for the rank found).
 
@@ -969,7 +986,9 @@ struct CompleteOrthogonalDecomposition(Movable):
         var m = self.qr.rows()
         var n = self.qr.cols()
         if len(b) != m:
-            raise Error("CompleteOrthogonalDecomposition.solve: wrong length")
+            raise LinalgError(
+                .shape, "CompleteOrthogonalDecomposition.solve: wrong length"
+            )
         var x = real_vector(n)
         var r = self.rank
         if r == 0:
@@ -1023,7 +1042,7 @@ struct CompleteOrthogonalDecomposition(Movable):
         return x^
 
 
-def lstsq(A: RealArray, b: RealArray) raises -> RealArray:
+def lstsq(A: RealArray, b: RealArray) raises LinalgError -> RealArray:
     """The minimum-norm least-squares solution of `A x = b`, through
     `CompleteOrthogonalDecomposition` (its default rank threshold).
 

@@ -39,6 +39,7 @@ depend on the number of threads.
 from std.atomic import Atomic
 from std.math import isfinite
 
+from molina.errors import LinalgError
 from molina.parallel import max_threads, parallel_ranges
 
 comptime _none = -1
@@ -487,7 +488,7 @@ struct _Supernodal(Movable):
         perm: List[Int],
         signs: Optional[List[Int]],
         regularization: Float64,
-    ) raises:
+    ) raises LinalgError:
         """Factor `C = P A P^T`, given by its lower triangle by rows, with
         its elimination tree and column counts (postordered for supernodes
         of the most columns)."""
@@ -573,7 +574,8 @@ struct _Supernodal(Movable):
                     s = sparent[s]
         for s in range(ns):
             if pos[s] != self.row_ptr[s + 1]:
-                raise Error(
+                raise LinalgError(
+                    .internal,
                     String(
                         "SparseLDLT: internal error: supernode ",
                         s,
@@ -581,7 +583,7 @@ struct _Supernodal(Movable):
                         pos[s] - self.row_ptr[s],
                         " rows below it, not ",
                         degree[s],
-                    )
+                    ),
                 )
         # -- descendants: the supernodes whose patterns meet each one
         var dptr = List[Int](length=ns + 1, fill=0)
@@ -657,7 +659,8 @@ struct _Supernodal(Movable):
         _ = Lx^
         _ = signs_c^
         if bad != _none:
-            raise Error(
+            raise LinalgError(
+                .singular,
                 String(
                     "SparseLDLT: pivot ",
                     bad,
@@ -669,7 +672,7 @@ struct _Supernodal(Movable):
                         "; the matrix is singular, or needs another"
                         " ordering or regularization"
                     ),
-                )
+                ),
             )
 
     def pivot(self, k: Int) -> Float64:
