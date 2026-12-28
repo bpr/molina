@@ -41,7 +41,7 @@ Modules
   pool (`MOLINA_NUM_THREADS` caps them).
 """
 
-comptime __version__: String = "0.1.1"
+comptime __version__: String = "0.1.2"
 """The molina version."""
 
 from molina.real_array import RealArray
