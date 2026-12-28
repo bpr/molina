@@ -825,6 +825,10 @@ molina is intentionally focused and compact. Current boundaries:
 - **Dense scale**: `molina.dense` is pure Mojo written for small
   problems (tens to a few thousand unknowns). It is not a replacement
   for blocked BLAS/LAPACK on large dense matrices.
+- **Matrix sizes**: `RealArray(rows, cols, ...)` and
+  `RealArray.zeros(rows, cols)` do not check that `rows * cols` fits in an
+  `Int`. `RealArray.zeros(2**32, 2**32)` has size 0, and reading an entry
+  crashes.
 - **Not implemented**:
   - Singular value decomposition (SVD)
   - General non-symmetric eigensolvers (Arnoldi / Schur)

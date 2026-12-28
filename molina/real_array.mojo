@@ -56,6 +56,10 @@ struct RealArray(Copyable, Movable, Sized, Writable):
     ) raises:
         """A `rows x cols` matrix holding `values` row by row.
 
+        `rows * cols` must fit in an `Int`, which is not checked: the size of
+        `2**32 x 2**32`, say, overflows to 0, and reading an entry then
+        crashes.
+
         Args:
             rows: The number of rows.
             cols: The number of columns.
@@ -105,6 +109,10 @@ struct RealArray(Copyable, Movable, Sized, Writable):
     @staticmethod
     def zeros(rows: Int, cols: Int) raises -> Self:
         """A `rows x cols` matrix of zeros.
+
+        `rows * cols` must fit in an `Int`, which is not checked: the size of
+        `2**32 x 2**32`, say, overflows to 0, and reading an entry then
+        crashes.
 
         Args:
             rows: The number of rows.
