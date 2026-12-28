@@ -6,8 +6,18 @@ molina is published to [Mojo Forge](https://prefix.dev/channels/mojo-forge)
 tables of `pixi.toml` and installs the `.mojo` sources under
 `lib/mojo/molina/`, which Mojo finds without any `-I` flag. Because it
 ships source rather than a precompiled `.mojoc`, one build works across
-Mojo `>=1.3.0`. (molina's thread pool in `molina/parallel.mojo` makes
+Mojo `>=1.3.0,<1.5`. (molina's thread pool in `molina/parallel.mojo` makes
 Linux x86-64 futex syscalls, so it runs on `linux-64` only.)
+
+## Upper bounds
+
+`[package.run-dependencies]` has an upper bound on `mojo`, because molina uses
+library features that Mojo may change in any minor version, and a published
+package can't be changed. The packages that use molina likewise stop short of
+its next minor version, so a change that breaks them needs a new one: 0.3.0
+after 0.2.x. To raise a bound, run the tests with the new version first, then
+release. The job `nightly` of `.github/workflows/test.yml` runs them every week
+with the newest Mojo nightly.
 
 ## Building locally
 

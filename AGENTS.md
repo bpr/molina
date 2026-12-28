@@ -33,10 +33,13 @@ locally as a consumer's path dependency needs pixi 0.84 or newer.
 
 ## Tech stack and toolchain
 
-- molina targets Mojo 1.3 or later; it must not require a 1.4 nightly.
+- molina targets Mojo 1.3 and 1.4; it must not require a 1.4 nightly.
   `pixi.toml` pins `mojo = "==1.3.0"` from the stable channel for local
   development, while the published Mojo Forge package ships `.mojo`
-  sources with `mojo >=1.3.0` (no per-compiler `.mojoc` pin).
+  sources with `mojo >=1.3.0,<1.5` (no per-compiler `.mojoc` pin).
+- `.github/workflows/test.yml` runs the tests on GitHub, for each push to
+  `master` and each pull request; the job `nightly` runs them every Monday
+  with the newest Mojo nightly.
 - `conda.recipe/` holds the legacy `rattler-build` recipe (precompiled
   `.mojoc` for `modular-community`) and the package smoke test
   `conda.recipe/test_package.mojo`.

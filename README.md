@@ -34,7 +34,7 @@ def main() raises:
 
 ## Using it from a pixi project
 
-molina needs Mojo 1.3 or later and is published on
+molina needs Mojo 1.3 or 1.4 and is published on
 [Mojo Forge](https://prefix.dev/channels/mojo-forge): add
 `https://forge.mojolang.org` to `channels` in your project's `pixi.toml`,
 then add `molina`:
@@ -49,7 +49,7 @@ channels = [
 platforms = ["linux-64"]
 
 [dependencies]
-mojo = ">=1.3.0"
+mojo = ">=1.3.0,<1.5"
 molina = "*"
 ```
 

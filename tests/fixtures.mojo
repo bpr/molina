@@ -15,11 +15,11 @@ def matrix(name: String) raises -> CSRMatrix:
     var text: String
     with open(path, "r") as f:
         text = f.read()
-    var lines = text.split("\n")
+    var lines = List(text.split("\n"))
     var k = 0
     while lines[k].startswith("#"):
         k += 1
-    var head = lines[k].split()
+    var head = List(lines[k].split())
     var nrows = atol(head[0])
     var ncols = atol(head[1])
     var nnz = atol(head[2])
@@ -33,7 +33,7 @@ def matrix(name: String) raises -> CSRMatrix:
     indptr.append(0)
     var first = k + 1 + nv
     for i in range(nrows):
-        var w = lines[first + i].split()
+        var w = List(lines[first + i].split())
         for p in range(0, len(w), 2):
             indices.append(atol(w[p]))
             data.append(values[atol(w[p + 1])])

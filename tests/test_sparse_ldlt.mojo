@@ -38,7 +38,7 @@ def _laplacian(dims: String, k: Int) raises -> CSRMatrix:
 
 
 def _dimension(dims: String) -> Int:
-    return len(dims.split("x"))
+    return len(List(dims.split("x")))
 
 
 def _saddle(
