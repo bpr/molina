@@ -13,7 +13,8 @@ Linear algebra in pure Mojo:
 - Smoothed-aggregation algebraic multigrid.
 
 Its parallel loops run on its own POSIX-threads pool. molina imports
-nothing but Mojo's standard library: no MAX. It runs on Linux x86-64.
+nothing but Mojo's standard library: no MAX. It runs wherever Mojo does:
+Linux on x86-64 and ARM, and macOS on Apple silicon.
 
 It was split from [MojoDEC](https://github.com/bpr/MojoDEC), which builds
 on it, as do mogeometry and minigrad. The sparse direct solvers port
@@ -46,7 +47,7 @@ channels = [
     "https://forge.mojolang.org",
     "conda-forge",
 ]
-platforms = ["linux-64"]
+platforms = ["linux-64"]  # or "linux-aarch64", "osx-arm64"
 
 [dependencies]
 mojo = ">=1.3.0,<1.5"

@@ -6,8 +6,9 @@ molina is published to [Mojo Forge](https://prefix.dev/channels/mojo-forge)
 tables of `pixi.toml` and installs the `.mojo` sources under
 `lib/mojo/molina/`, which Mojo finds without any `-I` flag. Because it
 ships source rather than a precompiled `.mojoc`, one build works across
-Mojo `>=1.3.0,<1.5`. (molina's thread pool in `molina/parallel.mojo` makes
-Linux x86-64 futex syscalls, so it runs on `linux-64` only.)
+Mojo `>=1.3.0,<1.5`, and across `linux-64`, `linux-aarch64` and `osx-arm64`:
+nothing in the source depends on the platform. Versions up to 0.2.1 run on
+`linux-64` only, though the package installs elsewhere.
 
 ## Upper bounds
 

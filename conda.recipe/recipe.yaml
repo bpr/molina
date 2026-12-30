@@ -24,9 +24,6 @@ source:
 
 build:
   number: 0
-  skip:
-    # the thread pool makes x86-64 Linux futex syscalls (molina/parallel.mojo)
-    - not (linux and x86_64)
   script:
     - mkdir -p ${{ PREFIX }}/lib/mojo
     - mojo precompile molina -o ${{ PREFIX }}/lib/mojo/molina.mojoc
@@ -68,7 +65,7 @@ about:
     of faer's); the Krylov solvers cg, minres and lsqr; shift-invert
     Lanczos; and smoothed-aggregation algebraic multigrid (after amgcl).
     It imports nothing but Mojo's standard library, and its parallel loops
-    run on its own thread pool. Linux x86-64 only.
+    run on its own thread pool.
 
 extra:
   maintainers:

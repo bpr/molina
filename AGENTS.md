@@ -37,9 +37,9 @@ locally as a consumer's path dependency needs pixi 0.84 or newer.
   `pixi.toml` pins `mojo = "==1.3.0"` from the stable channel for local
   development, while the published Mojo Forge package ships `.mojo`
   sources with `mojo >=1.3.0,<1.5` (no per-compiler `.mojoc` pin).
-- `.github/workflows/test.yml` runs the tests on GitHub, for each push to
-  `master` and each pull request; the job `nightly` runs them every Monday
-  with the newest Mojo nightly.
+- `.github/workflows/test.yml` runs the tests on GitHub, on Linux x86-64,
+  Linux ARM and macOS, for each push to `master` and each pull request; the
+  job `nightly` runs them every Monday with the newest Mojo nightly.
 - `conda.recipe/` holds the legacy `rattler-build` recipe (precompiled
   `.mojoc` for `modular-community`) and the package smoke test
   `conda.recipe/test_package.mojo`.
@@ -284,23 +284,31 @@ change them together (and say so in the commit message).
 `parallel_ranges(n, serial_below, body)` (`molina/parallel.mojo`) runs
 `body(chunk, lo, hi)` on one chunk per logical core (per physical core
 with `memory_bound=True`, which the matvec passes: a second hardware
-thread speeds up arithmetic, not memory streams), or serially when
-`n < serial_below`. The loops run on molina's own pool: POSIX threads
-started on first use and kept, which poll for 100 µs after a loop and
-then sleep on a futex; chunks are claimed by compare-and-swap on one
+thread speeds up arithmetic, not memory streams), or serially when `n <
+serial_below`. The loops run on molina's own pool: POSIX threads started
+on first use and kept, which poll for 100 µs after a loop and then sleep
+on a condition variable; chunks are claimed by compare-and-swap on one
 ticket (generation and next chunk), and the runtime's global teardown
-after `main` joins the workers (`mojo run` frees their code next). It
-uses two private runtime APIs, `std.ffi._get_global` (with a destroy
-function) and `abi("C")` thread entry points, so check it on each new
-nightly. A call costs 1–3 µs on polling workers and about 8 µs on
-sleeping ones (MAX's `parallelize`, used before, 12–130 µs). A loop
-started inside a body, or from a second thread while one runs, runs
-serially. The thresholds (`parallel_nnz`, 1M stored entries, for the
-matvec; 5e6 multiply-adds for the supernodal factor) date from MAX's cost
-and are set where the serial loop takes a few hundred µs.
-`MOLINA_NUM_THREADS=k` caps the chunks at k (1 runs everything serially,
-for single-threaded benchmarks). The workers keep the default
-floating-point environment, so subnormals are not flushed.
+after `main` joins the workers (`mojo run` frees their code next).
+
+The pool calls only POSIX functions, so one source serves every platform:
+keep it so, with no syscalls, CPU intrinsics or per-platform branches here
+or anywhere in molina; if one source ever can't do it, use MAX before
+platform-specific code. What other threads read without a lock is
+`Atomic`: ARM does not keep plain writes in order (`mojo build --sanitize
+thread` finds them; run it under `setarch -R`).
+
+The pool uses two private runtime APIs, `std.ffi._get_global` (with a
+destroy function) and `abi("C")` thread entry points, so check it on each
+new nightly. A call costs 1–3 µs on polling workers and 5–8 µs on sleeping
+ones (MAX's `parallelize`, used before, 12–130 µs). A loop started inside
+a body, or from a second thread while one runs, runs serially. The
+thresholds (`parallel_nnz`, 1M stored entries, for the matvec; 5e6
+multiply-adds for the supernodal factor) date from MAX's cost and are set
+where the serial loop takes a few hundred µs. `MOLINA_NUM_THREADS=k` caps
+the chunks at k (1 runs everything serially, for single-threaded
+benchmarks). The workers keep the default floating-point environment, so
+subnormals are not flushed.
 
 - Bodies must not raise: record failures per chunk and raise afterwards.
 - Keep a hot serial loop out of a function that also holds the parallel

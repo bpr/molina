@@ -56,8 +56,7 @@ molina goes first: MojoDEC and mogeometry depend on it.
 
 - [ ] Commit `recipes/molina/` and open a PR against
       `modular/modular-community`.
-- [ ] Watch the CI. The recipe skips linux-aarch64 and osx-arm64 (the
-      thread pool is x86-64 Linux only), so only linux-64 should build.
+- [ ] Watch the CI: linux-64, linux-aarch64 and osx-arm64 should build.
 - [ ] No CodeQL setup is needed. That is required only for packages
       containing Python or other non-Mojo code, and molina is all Mojo.
 

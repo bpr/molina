@@ -3,7 +3,7 @@
 molina is a pure-Mojo linear algebra library for sparse and small dense
 `Float64` problems. It imports only Mojo's standard library (no MAX, no
 Python except for the opt-in `RealArray.to_numpy()`), and runs its
-parallel loops on its own POSIX-threads pool on Linux x86-64.
+parallel loops on its own POSIX-threads pool.
 
 This guide explains how the pieces fit together and which solver to
 reach for. For exact signatures and full parameter lists, generate the
@@ -781,7 +781,7 @@ diagonal entry of `R`; pass `threshold=...` to override it.
 molina runs parallel loops on its own persistent POSIX-threads pool
 (`molina.parallel`). Workers are spawned on first use, spin briefly
 (100 microseconds) between loops so consecutive calls have 1–3
-microsecond overhead, and then sleep on a Linux futex.
+microsecond overhead, and then sleep on a condition variable.
 
 Control thread count with the environment variable `MOLINA_NUM_THREADS`:
 
@@ -861,8 +861,8 @@ molina is intentionally focused and compact. Current boundaries:
 
 - **Precision and scalars**: `Float64` real numbers only. There is no
   `Float32` support and no complex arithmetic.
-- **Platform**: Linux x86-64 only (`molina.parallel` uses Linux futex
-  syscalls and x86-64 `pause`).
+- **Platform**: Linux on x86-64 and ARM, and macOS on Apple silicon, from
+  one source.
 - **Hardware**: CPU only; there are no GPU kernels.
 - **Dense scale**: `molina.dense` is pure Mojo written for small
   problems (tens to a few thousand unknowns). It is not a replacement

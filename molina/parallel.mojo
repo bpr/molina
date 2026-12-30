@@ -11,11 +11,12 @@ matrix-vector products) and runs them on molina's own thread pool:
 POSIX threads, started on first use (one fewer than the chunks; the
 calling thread runs chunks too) and kept for the life of the process.
 Idle workers poll for the next loop for 100 microseconds, then sleep on
-a futex. A call on warm workers costs 1 to 3 microseconds, on sleeping
-ones about 8 (MAX's `parallelize`, used before, 12 to 130), so loops of
-a few microseconds' work can run in parallel; loops below a
-caller-chosen size still run serially on the calling thread. Linux on
-x86-64 only (futexes, `pause`).
+a condition variable. A call on warm workers costs 1 to 3 microseconds,
+on sleeping ones about 5 to 8 (MAX's `parallelize`, used before, 12 to
+130), so loops of a few microseconds' work can run in parallel; loops
+below a caller-chosen size still run serially on the calling thread. The
+pool calls only POSIX functions, so the same code runs on Linux and
+macOS, on x86-64 and ARM.
 
 ```mojo
 var out = List[Float64](length=n, fill=0)
@@ -53,10 +54,10 @@ walk slower on two threads than on one). Allocate it with
 
 from std.atomic import Atomic
 from std.ffi import _get_global, external_call
+from std.math import align_up
 from std.memory import OpaquePointer
 from std.os import getenv
 from std.sys import num_logical_cores, num_physical_cores, size_of
-from std.sys.intrinsics import llvm_intrinsic
 from std.time import perf_counter_ns
 
 
@@ -108,8 +109,9 @@ def max_threads(*, memory_bound: Bool = False) -> Int:
 
 
 comptime _scratch_pad_bytes = 128
-"""Unused bytes after a chunk's scratch list: a cache line, and the
-second line Intel's spatial prefetcher fetches with it."""
+"""Unused bytes after a chunk's scratch list: a cache line on Apple's
+processors, and on x86-64 a line with the second one that Intel's spatial
+prefetcher fetches."""
 
 
 def chunk_scratch[T: Copyable](length: Int, fill: T) -> List[T]:
@@ -171,27 +173,27 @@ def parallel_ranges[
 # runtime's globals (`_get_global`), whose teardown after `main` stops
 # and joins the workers before `mojo run` frees the code they run. A
 # loop's chunks are claimed by compare-and-swap on one 64-bit ticket:
-# the loop's generation in the high half (the futex word the workers
-# sleep on) and the next chunk in the low half. A claim that succeeds
-# saw the ticket unchanged since it read the loop's fields, and the
-# caller rewrites them only after closing the last loop's ticket, so no
-# straggler from an earlier loop can run a chunk of the next.
+# the loop's generation in the high half (which idle workers watch) and
+# the next chunk in the low half. A claim that succeeds saw the ticket
+# unchanged since it read the loop's fields, and the caller rewrites
+# them only after closing the last loop's ticket, so no straggler from
+# an earlier loop can run a chunk of the next.
 
 
 comptime _spin_ns = 100_000
 """How long an idle worker polls for the next loop before sleeping."""
-comptime _sys_futex = 202
-"""`futex(2)`'s number on x86-64 Linux."""
-comptime _futex_wait_private = 128
-comptime _futex_wake_private = 129
+
+comptime _stack_bytes = 8 << 20
+"""A worker's stack: what the main thread has by default. macOS would give
+other threads 512 KB, so a body could overflow only when run in parallel."""
 
 comptime _ticket = 0
-"""The loop's generation (high 32 bits, the workers' futex word) and its
-next unclaimed chunk (low 32 bits)."""
+"""The loop's generation (high 32 bits) and its next unclaimed chunk
+(low 32 bits)."""
 comptime _done = 128
 """Chunks of the current loop finished."""
 comptime _sleepers = 256
-"""Workers in (or about to enter) `futex_wait`."""
+"""Workers asleep (or about to be) on `_wakeup`."""
 comptime _busy = 264
 """1 while a loop runs; a loop started meanwhile runs serially."""
 comptime _workers = 272
@@ -204,7 +206,12 @@ comptime _entry = 384
 closed."""
 comptime _ctx = 392
 comptime _chunks = 400
-comptime _tids = 512
+comptime _mutex = 512
+"""The `pthread_mutex_t` that `_wakeup` needs."""
+comptime _wakeup = 640
+"""The `pthread_cond_t` that idle workers sleep on. 128 bytes are kept for
+each of the two: the largest is 64 (macOS's mutex)."""
+comptime _tids = 768
 """The workers' thread ids, one word each (at most one per logical core)."""
 
 comptime _Entry = def(Int, Int) thin -> None
@@ -216,9 +223,13 @@ def _new_pool() -> _Handle:
     """The pool's shared words, zeroed: the hot words on cache lines (and
     prefetched pairs) of their own, then room for a thread id per logical
     core."""
-    var bytes = _tids + 8 * num_logical_cores()
+    # `aligned_alloc` may refuse a size that is not a multiple of the
+    # alignment (macOS's does)
+    var bytes = align_up(_tids + 8 * num_logical_cores(), 128)
     var addr = external_call["aligned_alloc", Int](128, bytes)
     _ = external_call["memset", Int](addr, 0, bytes)
+    _ = external_call["pthread_mutex_init", Int32](addr + _mutex, Int(0))
+    _ = external_call["pthread_cond_init", Int32](addr + _wakeup, Int(0))
     return _at[NoneType](addr).unsafe_origin_cast[MutUnsafeUntrackedOrigin]()
 
 
@@ -232,17 +243,19 @@ def _stop_pool(pool: _Handle):
     var t = _at[UInt64](p + _ticket)
     var gen = ((Atomic[UInt64].load(t) >> 32) + 1) & 0xFFFFFFFF
     Atomic[UInt64].store(t, gen << 32)
-    _futex(p + _ticket + 4, _futex_wake_private, Int(Int32.max))
+    _wake_workers(p)
     for w in range(_at[Int](p + _workers)[]):
         _ = external_call["pthread_join", Int32](
             _at[UInt64](p + _tids + 8 * w)[], Int(0)
         )
+    _ = external_call["pthread_cond_destroy", Int32](p + _wakeup)
+    _ = external_call["pthread_mutex_destroy", Int32](p + _mutex)
     external_call["free", NoneType](p)
 
 
 def _pool() -> Int:
     """The pool's address (0 if the runtime could not make it)."""
-    var g = _get_global["molina.parallel.pool.1", _new_pool, _stop_pool]()
+    var g = _get_global["molina.parallel.pool.2", _new_pool, _stop_pool]()
     return Int(g.value()) if g else 0
 
 
@@ -253,13 +266,38 @@ def _at[T: AnyType](addr: Int) -> Pointer[T, MutAnyOrigin]:
     ]()
 
 
-@always_inline
-def _pause():
-    llvm_intrinsic["llvm.x86.sse2.pause", NoneType]()
+def _idle(p: Int, seen: UInt64) -> Bool:
+    """Whether a worker that has seen loop `seen` has nothing to do: no
+    later loop has started, and the pool is not stopping."""
+    return (
+        Atomic[UInt64].load(_at[UInt64](p + _ticket)) >> 32 == seen
+        and Atomic[Int].load(_at[Int](p + _stop)) == 0
+    )
 
 
-def _futex(addr: Int, op: Int, val: Int):
-    _ = external_call["syscall", Int](_sys_futex, addr, op, val, 0, 0, 0)
+def _sleep(p: Int, seen: UInt64):
+    """Sleep until there is a loop later than `seen`, or the pool stops.
+
+    A worker counts itself in `_sleepers` before it looks at the ticket for
+    the last time, and a caller changes the ticket before it reads
+    `_sleepers`, so one of the two sees the other. The mutex, held from that
+    look until the wait begins, keeps the caller's signal from falling
+    between them.
+    """
+    var sleepers = _at[Int](p + _sleepers)
+    _ = external_call["pthread_mutex_lock", Int32](p + _mutex)
+    _ = Atomic[Int].fetch_add(sleepers, 1)
+    while _idle(p, seen):
+        _ = external_call["pthread_cond_wait", Int32](p + _wakeup, p + _mutex)
+    _ = Atomic[Int].fetch_add(sleepers, -1)
+    _ = external_call["pthread_mutex_unlock", Int32](p + _mutex)
+
+
+def _wake_workers(p: Int):
+    """Wake every sleeping worker, after a change that ends `_idle`."""
+    _ = external_call["pthread_mutex_lock", Int32](p + _mutex)
+    _ = external_call["pthread_mutex_unlock", Int32](p + _mutex)
+    _ = external_call["pthread_cond_broadcast", Int32](p + _wakeup)
 
 
 def _claim_and_run(p: Int, gen: UInt64):
@@ -270,43 +308,52 @@ def _claim_and_run(p: Int, gen: UInt64):
         var cur = Atomic[UInt64].load(t)
         if cur >> 32 != gen:
             return
-        var entry = _at[_Entry](p + _entry)[]
-        var ctx = _at[Int](p + _ctx)[]
+        var entry = Atomic[Int].load(_at[Int](p + _entry))
+        var ctx = Atomic[Int].load(_at[Int](p + _ctx))
         var c = Int(cur & 0xFFFFFFFF)
-        if c >= _at[Int](p + _chunks)[]:
+        if c >= Atomic[Int].load(_at[Int](p + _chunks)):
             return
         if Atomic[UInt64].compare_exchange(t, cur, cur + 1):
-            entry(ctx, c)
+            Pointer(to=entry).unsafe_bitcast[_Entry]()[](ctx, c)
             _ = Atomic[Int].fetch_add(_at[Int](p + _done), 1)
 
 
 def _worker(p: Int) abi("C") -> Int:
-    """A worker thread: wait for a loop (polling, then asleep on the
-    futex), claim its chunks, repeat; return once the pool stops."""
-    var t = _at[UInt64](p + _ticket)
-    var stop = _at[Int](p + _stop)
-    var sleepers = _at[Int](p + _sleepers)
+    """A worker thread: wait for a loop (polling, then asleep), claim its
+    chunks, repeat; return once the pool stops."""
     var seen = UInt64.max  # no generation: join the loop that started us
     while True:
         var start = perf_counter_ns()
-        while (
-            Atomic[UInt64].load(t) >> 32 == seen and Atomic[Int].load(stop) == 0
-        ):
-            if perf_counter_ns() - start < _spin_ns:
-                for _ in range(16):
-                    _pause()
-                continue
-            _ = Atomic[Int].fetch_add(sleepers, 1)
-            if (
-                Atomic[UInt64].load(t) >> 32 == seen
-                and Atomic[Int].load(stop) == 0
-            ):
-                _futex(p + _ticket + 4, _futex_wait_private, Int(seen))
-            _ = Atomic[Int].fetch_add(sleepers, -1)
-        if Atomic[Int].load(stop) != 0:
+        while _idle(p, seen):
+            if perf_counter_ns() - start >= _spin_ns:
+                _sleep(p, seen)
+            _ = external_call["sched_yield", Int32]()
+        if Atomic[Int].load(_at[Int](p + _stop)) != 0:
             return 0
-        seen = Atomic[UInt64].load(t) >> 32
+        seen = Atomic[UInt64].load(_at[UInt64](p + _ticket)) >> 32
         _claim_and_run(p, seen)
+
+
+def _start_workers(p: Int, wanted: Int):
+    """Start workers until there are `wanted`, or no more can be started."""
+    # room for a `pthread_attr_t`: 56 bytes on Linux, 64 on macOS
+    var storage = Array[UInt64, 16](fill=0)
+    var attr = Int(Pointer(to=storage))
+    _ = external_call["pthread_attr_init", Int32](attr)
+    _ = external_call["pthread_attr_setstacksize", Int32](attr, _stack_bytes)
+    var workers = _at[Int](p + _workers)
+    while workers[] < wanted:
+        var entry = _worker
+        if (
+            external_call["pthread_create", Int32](
+                _at[UInt64](p + _tids + 8 * workers[]), attr, entry, p
+            )
+            != 0
+        ):
+            break
+        workers[] += 1
+    _ = external_call["pthread_attr_destroy", Int32](attr)
+    _ = storage^
 
 
 @fieldwise_init
@@ -335,38 +382,33 @@ def _run_chunks[F: def(Int, Int, Int) -> None](n: Int, chunks: Int, body: F):
         for c in range(chunks):
             body(c, n * c // chunks, n * (c + 1) // chunks)
         return
-    var workers = _at[Int](p + _workers)
-    while workers[] < min(chunks, num_logical_cores()) - 1:
-        var entry = _worker
-        if (
-            external_call["pthread_create", Int32](
-                _at[UInt64](p + _tids + 8 * workers[]), Int(0), entry, p
-            )
-            != 0
-        ):
-            break
-        workers[] += 1
+    if _at[Int](p + _workers)[] < min(chunks, num_logical_cores()) - 1:
+        _start_workers(p, min(chunks, num_logical_cores()) - 1)
     # Close the last loop to stragglers before rewriting its fields: a
-    # claim needs the ticket unchanged since it read them.
+    # claim needs the ticket unchanged since it read them. The fields are
+    # atomic so that whoever reads a new one also sees the closed ticket;
+    # plain writes could become visible before it on ARM.
     var t = _at[UInt64](p + _ticket)
     var gen = Atomic[UInt64].load(t) >> 32
     Atomic[UInt64].store(t, (gen << 32) | 0xFFFFFFFF)
     gen = (gen + 1) & 0xFFFFFFFF
     var loop = _Loop(Int(Pointer(to=body)), n, chunks)
-    _at[_Entry](p + _entry)[] = _run_chunk[F]
-    _at[Int](p + _ctx)[] = Int(Pointer(to=loop))
-    _at[Int](p + _chunks)[] = chunks
+    var entry: _Entry = _run_chunk[F]
+    Atomic[Int].store(
+        _at[Int](p + _entry), Pointer(to=entry).unsafe_bitcast[Int]()[]
+    )
+    Atomic[Int].store(_at[Int](p + _ctx), Int(Pointer(to=loop)))
+    Atomic[Int].store(_at[Int](p + _chunks), chunks)
     var done = _at[Int](p + _done)
-    done[] = 0
+    Atomic[Int].store(done, 0)
     Atomic[UInt64].store(t, gen << 32)
     if Atomic[Int].load(_at[Int](p + _sleepers)) > 0:
-        _futex(p + _ticket + 4, _futex_wake_private, Int(Int32.max))
+        _wake_workers(p)
     _claim_and_run(p, gen)
     var spins = 0
     while Atomic[Int].load(done) < chunks:
-        _pause()
         spins += 1
-        if spins % 4096 == 0:
+        if spins % 64 == 0:
             _ = external_call["sched_yield", Int32]()
     _ = loop^
     Atomic[Int].store(_at[Int](p + _busy), 0)
