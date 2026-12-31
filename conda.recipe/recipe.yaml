@@ -9,7 +9,7 @@
 # replaces `source` with the GitHub repository at a full commit SHA.
 
 context:
-  version: "0.2.2"
+  version: "0.2.3"
   # A precompiled .mojoc only loads in the compiler that built it, so the
   # compiler is pinned exactly.
   mojo_version: "1.3.0"
