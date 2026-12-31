@@ -228,8 +228,17 @@ def _new_pool() -> _Handle:
     var bytes = align_up(_tids + 8 * num_logical_cores(), 128)
     var addr = external_call["aligned_alloc", Int](128, bytes)
     _ = external_call["memset", Int](addr, 0, bytes)
-    _ = external_call["pthread_mutex_init", Int32](addr + _mutex, Int(0))
-    _ = external_call["pthread_cond_init", Int32](addr + _wakeup, Int(0))
+    # Default attributes, passed as such: the standard library declares the
+    # argument as a plain pointer, so NULL would clash with it.
+    var storage = Array[UInt64, 8](fill=0)
+    var attr = _ptr(Int(Pointer(to=storage)))
+    _ = external_call["pthread_mutexattr_init", Int32](attr)
+    _ = external_call["pthread_mutex_init", Int32](_ptr(addr + _mutex), attr)
+    _ = external_call["pthread_mutexattr_destroy", Int32](attr)
+    _ = external_call["pthread_condattr_init", Int32](attr)
+    _ = external_call["pthread_cond_init", Int32](_ptr(addr + _wakeup), attr)
+    _ = external_call["pthread_condattr_destroy", Int32](attr)
+    _ = storage^
     return _at[NoneType](addr).unsafe_origin_cast[MutUnsafeUntrackedOrigin]()
 
 
@@ -248,9 +257,9 @@ def _stop_pool(pool: _Handle):
         _ = external_call["pthread_join", Int32](
             _at[UInt64](p + _tids + 8 * w)[], Int(0)
         )
-    _ = external_call["pthread_cond_destroy", Int32](p + _wakeup)
-    _ = external_call["pthread_mutex_destroy", Int32](p + _mutex)
-    external_call["free", NoneType](p)
+    _ = external_call["pthread_cond_destroy", Int32](_ptr(p + _wakeup))
+    _ = external_call["pthread_mutex_destroy", Int32](_ptr(p + _mutex))
+    external_call["free", NoneType](_ptr(p))
 
 
 def _pool() -> Int:
@@ -264,6 +273,17 @@ def _at[T: AnyType](addr: Int) -> Pointer[T, MutAnyOrigin]:
     return OpaquePointer[MutAnyOrigin](unsafe_from_address=addr).unsafe_bitcast[
         T
     ]()
+
+
+@always_inline
+def _ptr(addr: Int) -> OpaquePointer[MutUnsafeUntrackedOrigin]:
+    """`addr` as C's `void *`.
+
+    Mojo accepts one signature per C function in a program, so the calls here
+    pass pointers, as the C headers and other Mojo libraries do: with an `Int`,
+    a program that also uses such a library does not build.
+    """
+    return OpaquePointer[MutUnsafeUntrackedOrigin](unsafe_from_address=addr)
 
 
 def _idle(p: Int, seen: UInt64) -> Bool:
@@ -285,19 +305,21 @@ def _sleep(p: Int, seen: UInt64):
     between them.
     """
     var sleepers = _at[Int](p + _sleepers)
-    _ = external_call["pthread_mutex_lock", Int32](p + _mutex)
+    _ = external_call["pthread_mutex_lock", Int32](_ptr(p + _mutex))
     _ = Atomic[Int].fetch_add(sleepers, 1)
     while _idle(p, seen):
-        _ = external_call["pthread_cond_wait", Int32](p + _wakeup, p + _mutex)
+        _ = external_call["pthread_cond_wait", Int32](
+            _ptr(p + _wakeup), _ptr(p + _mutex)
+        )
     _ = Atomic[Int].fetch_add(sleepers, -1)
-    _ = external_call["pthread_mutex_unlock", Int32](p + _mutex)
+    _ = external_call["pthread_mutex_unlock", Int32](_ptr(p + _mutex))
 
 
 def _wake_workers(p: Int):
     """Wake every sleeping worker, after a change that ends `_idle`."""
-    _ = external_call["pthread_mutex_lock", Int32](p + _mutex)
-    _ = external_call["pthread_mutex_unlock", Int32](p + _mutex)
-    _ = external_call["pthread_cond_broadcast", Int32](p + _wakeup)
+    _ = external_call["pthread_mutex_lock", Int32](_ptr(p + _mutex))
+    _ = external_call["pthread_mutex_unlock", Int32](_ptr(p + _mutex))
+    _ = external_call["pthread_cond_broadcast", Int32](_ptr(p + _wakeup))
 
 
 def _claim_and_run(p: Int, gen: UInt64):
@@ -338,7 +360,7 @@ def _start_workers(p: Int, wanted: Int):
     """Start workers until there are `wanted`, or no more can be started."""
     # room for a `pthread_attr_t`: 56 bytes on Linux, 64 on macOS
     var storage = Array[UInt64, 16](fill=0)
-    var attr = Int(Pointer(to=storage))
+    var attr = _ptr(Int(Pointer(to=storage)))
     _ = external_call["pthread_attr_init", Int32](attr)
     _ = external_call["pthread_attr_setstacksize", Int32](attr, _stack_bytes)
     var workers = _at[Int](p + _workers)
@@ -346,7 +368,10 @@ def _start_workers(p: Int, wanted: Int):
         var entry = _worker
         if (
             external_call["pthread_create", Int32](
-                _at[UInt64](p + _tids + 8 * workers[]), attr, entry, p
+                _at[UInt64](p + _tids + 8 * workers[]),
+                Optional(attr),
+                entry,
+                _ptr(p),
             )
             != 0
         ):
