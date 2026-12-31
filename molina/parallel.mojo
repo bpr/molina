@@ -58,6 +58,7 @@ from std.math import align_up
 from std.memory import OpaquePointer
 from std.os import getenv
 from std.sys import num_logical_cores, num_physical_cores, size_of
+from std.sys._libc import free
 from std.time import perf_counter_ns
 
 
@@ -226,8 +227,13 @@ def _new_pool() -> _Handle:
     # `aligned_alloc` may refuse a size that is not a multiple of the
     # alignment (macOS's does)
     var bytes = align_up(_tids + 8 * num_logical_cores(), 128)
-    var addr = external_call["aligned_alloc", Int](128, bytes)
-    _ = external_call["memset", Int](addr, 0, bytes)
+    var block = external_call[
+        "aligned_alloc", Optional[OpaquePointer[MutUnsafeUntrackedOrigin]]
+    ](128, bytes)
+    var addr = Int(block.value())
+    _ = external_call["memset", OpaquePointer[MutUnsafeUntrackedOrigin]](
+        _ptr(addr), Int32(0), bytes
+    )
     # Default attributes, passed as such: the standard library declares the
     # argument as a plain pointer, so NULL would clash with it.
     var storage = Array[UInt64, 8](fill=0)
@@ -259,7 +265,9 @@ def _stop_pool(pool: _Handle):
         )
     _ = external_call["pthread_cond_destroy", Int32](_ptr(p + _wakeup))
     _ = external_call["pthread_mutex_destroy", Int32](_ptr(p + _mutex))
-    external_call["free", NoneType](_ptr(p))
+    # The standard library's, because it declares `free` with attributes that a
+    # second declaration would have to repeat.
+    free(_ptr(p))
 
 
 def _pool() -> Int:
