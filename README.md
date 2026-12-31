@@ -10,7 +10,8 @@ Linear algebra in pure Mojo:
   the supernodal factor parallel; sparse LU with partial pivoting.
 - Krylov solvers: `cg`, `minres` and `lsqr`.
 - Shift-invert Lanczos (`eigsh`).
-- Smoothed-aggregation algebraic multigrid.
+- Smoothed-aggregation algebraic multigrid, and subspace corrections that
+  carry it to operators it fails on alone.
 
 Its parallel loops run on its own POSIX-threads pool. molina imports
 nothing but Mojo's standard library: no MAX. It runs wherever Mojo does:

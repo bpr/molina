@@ -51,8 +51,8 @@ from molina.sparse_ldlt import SparseCholesky, SparseLDLT
 
 
 comptime _breakdown = 1e-10
-"""A new Lanczos vector whose `M` norm is below this fraction of `OP v`'s
-spans nothing new: the basis is an invariant subspace."""
+"""A new vector whose `M` norm is below this fraction of what it was before
+orthogonalization may be rounding errors only, with the space spanned."""
 
 
 struct _Deflation(Movable):
@@ -472,7 +472,17 @@ def _run(
                 size += h[i] * h[i]
             beta = _m_normalize(w, Mw, M)
             size = sqrt(size + beta * beta)
-            if beta > _breakdown * size:
+            if 0 < beta <= _breakdown * size:
+                # rounding errors, or a small but real coupling, which the
+                # eigenpairs would miss? Only the latter survives another
+                # orthogonalization
+                if deflation:
+                    deflation.value().project(w, Mw)
+                _ = _orthogonalize(w, locked.X, locked.MX, len(locked.theta))
+                _ = _orthogonalize(w, V, MV, j + 1)
+                if _m_normalize(w, Mw, M) < 0.5:
+                    beta = 0
+            if beta > 0:
                 V[j + 1] = w^
                 MV[j + 1] = Mw^
             else:

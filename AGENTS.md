@@ -94,7 +94,7 @@ level-1 kernels), `parallel`, `index_set` (the `IndexSet` trait:
 `universe_size()` and `in`, which `CSRMatrix` and `DiagonalOperator`'s
 `exclude_subset`/`restrict_to_subset` take; MojoDEC's `Subset` implements
 it), `operator`, `diagonal`, `sparse`, `dense`, `ordering`, `supernodal`,
-`sparse_ldlt`, `sparse_lu`, `linalg`, `lanczos`, and `amg`. `molina/__init__.mojo`
+`sparse_ldlt`, `sparse_lu`, `linalg`, `lanczos`, `amg`, and `subspace`. `molina/__init__.mojo`
 re-exports the public names.
 
 molina knows nothing of its consumers. MojoDEC re-exports these modules
@@ -274,10 +274,20 @@ change them together (and say so in the commit message).
   rows sorted), equal to amgcl bit for bit (`tests/data/amgcl/`, C++
   driver there; keep it so). `omega = 4/3 / lambda_max(D^-1 A)` from
   `eigenvalue_range` (Gershgorin if CG breaks down); `R = P^T`,
-  `A_c = R @ (A @ P)`; coarsest at `coarse_size` by `SparseCholesky`,
-  regularized `SparseLDLT` if singular. V-cycle from zero: Chebyshev on
+  `A_c = R @ (A @ P)`; coarsest at `coarse_size` by `SparseCholesky`, or if
+  singular (a pivot at most 1e-12 of its row's diagonal entry counts too: a
+  zero pivot is often a positive rounding error) by `SparseLDLT` of the
+  matrix scaled to a unit diagonal, regularized at 1e-8. V-cycle from zero: Chebyshev on
   `[0.1, 1.1] lambda` (Saad 12.1) or forward/backward Gauss-Seidel.
   Residuals by loops (`_residual`), not `RealArray`'s `-`.
+- **Subspace corrections** (`molina/subspace.mojo`): `SubspaceCorrection(A,
+  subspaces)` smooths, corrects from each `Subspace(P, A)` in turn and back,
+  and smooths, always from the current residual. Summing the corrections
+  between the smoothing steps instead was not positive definite (CG never
+  finished on faces). `Subspace` symmetrizes `P^T A P`, drops the columns of
+  `P` without energy, and solves by `SmoothedAggregation` or a smoothing
+  step; its `A` may leave out terms that vanish on the range of `P`. MojoDEC's
+  `auxiliary_space` (AMS, ADS) supplies the maps.
 
 ### Parallel loops
 

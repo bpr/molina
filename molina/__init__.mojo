@@ -9,7 +9,8 @@ Linear algebra in pure Mojo: `RealArray` vectors and dense matrices,
 `CSRMatrix`, the `LinearOperator` and `Preconditioner` traits, dense
 factorizations and `eigh`, AMD ordering, simplicial and supernodal sparse
 LDL^T and Cholesky, sparse LU with partial pivoting, Krylov solvers (`cg`, `minres`, `lsqr`), shift-invert
-Lanczos (`eigsh`), and smoothed-aggregation multigrid. It imports
+Lanczos (`eigsh`), smoothed-aggregation multigrid, and subspace-correction
+preconditioners. It imports
 nothing from MojoDEC, which builds on it, nor from MAX.
 
 ```mojo
@@ -37,7 +38,8 @@ Modules
 - `ordering`, `sparse_ldlt`, `supernodal`, `sparse_lu`: the sparse
   direct solvers.
 - `linalg`: the iterative solvers, `spsolve`, `eigh_generalized`.
-- `lanczos`: `eigsh`. `amg`: `SmoothedAggregation`.
+- `lanczos`: `eigsh`. `amg`: `SmoothedAggregation`. `subspace`:
+  `SubspaceCorrection`, multigrid in subspaces that the caller gives.
 - `parallel`: `parallel_ranges`, the loops on molina's own POSIX-threads
   pool (`MOLINA_NUM_THREADS` caps them).
 """
@@ -92,3 +94,4 @@ from molina.linalg import (
 )
 from molina.lanczos import eigsh
 from molina.amg import Relaxation, SmoothedAggregation
+from molina.subspace import Subspace, SubspaceCorrection, SubspaceSolver

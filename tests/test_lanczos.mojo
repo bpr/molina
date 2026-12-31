@@ -171,6 +171,32 @@ def test_small_and_exhausted_spaces() raises:
         _ = eigsh(K, I, 3, sigma=0.0, deflate=G, ncv=4)
 
 
+def test_small_couplings_are_kept() raises:
+    # three copies of a path of 6 vertices. The Krylov space of one vector is
+    # all but exhausted after 6 steps, and dropping the 7th vector, 1e-12 of
+    # the ones before it, left an error of 5e-12 whatever `tol` was
+    var w: List[Float64] = [3.0, 1.0, 1.0, 2.0, 3.0, 1.0]
+    var mass: List[Float64] = [3.0, 1.0, 1.0, 2.0, 3.0, 1.0]
+    var r = List[Int]()
+    var c = List[Int]()
+    var v = List[Float64]()
+    var m = List[Float64]()
+    for copy in range(3):
+        for i in range(6):
+            m.append(mass[i])
+        for i in range(6):
+            # the path, and an edge from vertex 0 to vertex 2
+            var a = 6 * copy + (i if i < 5 else 0)
+            var b = a + (1 if i < 5 else 2)
+            r.extend([a, b, a, b])
+            c.extend([a, b, b, a])
+            v.extend([w[i], w[i], -w[i], -w[i]])
+    var K = CSRMatrix.from_coo(18, 18, r, c, v)
+    var M = DiagonalOperator(m^).to_csr()
+    var eig = eigsh(K, M, 5, sigma=0.2, ncv=16)
+    assert_true(_worst(eig.residuals(K, M)) < 1e-13)
+
+
 def test_errors() raises:
     var diag: List[Float64] = [1.0, 2.0, 3.0]
     var K = DiagonalOperator(diag^).to_csr()

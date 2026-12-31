@@ -232,6 +232,19 @@ def _lambda_max(A: CSRMatrix, diag: RealArray) raises LinalgError -> Float64:
         return best
 
 
+def _is_nearly_singular(
+    factor: SparseLDLT, A: CSRMatrix
+) raises LinalgError -> Bool:
+    """Tells whether a pivot is so far below its row's diagonal entry that it
+    is a zero one's rounding error. A singular matrix often gets through
+    Cholesky that way, and a solve would multiply its kernel by 1e16."""
+    var diag = A.diagonal()
+    for k in range(A.nrows):
+        if factor._pivot(k) <= 1e-12 * diag.unsafe_get(factor.perm[k]):
+            return True
+    return False
+
+
 struct _Level(Movable):
     var A: CSRMatrix
     var P: CSRMatrix
@@ -293,6 +306,9 @@ struct SmoothedAggregation(Movable, Preconditioner):
     """Smoother applications before and after each coarse correction."""
     var _cholesky: Optional[SparseCholesky]
     var _ldlt: Optional[SparseLDLT]
+    """The factor of `S coarse S`, with `S = diag(_scale)`, if `coarse` is
+    singular."""
+    var _scale: RealArray
 
     def __init__(
         out self,
@@ -351,6 +367,7 @@ struct SmoothedAggregation(Movable, Preconditioner):
         self.sweeps = sweeps
         self._cholesky = None
         self._ldlt = None
+        self._scale = real_vector(0)
         var current = A.copy()
         var eps = strength
         while current.nrows > coarse_size and len(self.levels) + 1 < max_levels:
@@ -387,21 +404,34 @@ struct SmoothedAggregation(Movable, Preconditioner):
         if self.coarse.nrows == 0:
             return
         try:
-            self._cholesky = SparseCholesky(self.coarse)
+            var cholesky = SparseCholesky(self.coarse)
+            if not _is_nearly_singular(cholesky.factor, self.coarse):
+                self._cholesky = cholesky^
         except:
-            # semidefinite (a Neumann Laplacian's constants): regularize
-            # the zero pivot; the kernel component of the result is the
+            pass
+        if not self._cholesky:
+            # semidefinite (a Neumann Laplacian's constants): scale the
+            # diagonal to 1, so that no other pivot is small, and regularize
+            # the zero one; the kernel component of the result is the
             # caller's to remove (cg's nullspace=)
-            var big: Float64 = 0
-            for i in range(self.coarse.nrows):
-                big = max(big, abs(self.coarse[i, i]))
-            var signs = List[Int](length=self.coarse.nrows, fill=1)
+            var scale = self.coarse.diagonal()
+            for i in range(scale.size):
+                var d = scale.unsafe_get(i)
+                scale.unsafe_set(i, 1 / sqrt(d) if d > 0 else 1.0)
+            var scaled = self.coarse.copy()
+            for i in range(scaled.nrows):
+                for t in range(scaled.indptr[i], scaled.indptr[i + 1]):
+                    scaled.data[t] *= scale.unsafe_get(i) * scale.unsafe_get(
+                        scaled.indices[t]
+                    )
+            var signs = List[Int](length=scaled.nrows, fill=1)
             self._ldlt = SparseLDLT(
-                self.coarse,
+                scaled,
                 signs=signs^,
-                regularization=1e-10 * big,
+                regularization=1e-8,
                 refinement_steps=0,
             )
+            self._scale = scale^
 
     def num_rows(self) -> Int:
         """The number of rows.
@@ -503,7 +533,13 @@ struct SmoothedAggregation(Movable, Preconditioner):
             return real_vector(0)
         if self._cholesky:
             return self._cholesky.value().solve(b)
-        return self._ldlt.value().solve(b)
+        var scaled = b.copy()
+        for i in range(b.size):
+            scaled.unsafe_set(i, b.unsafe_get(i) * self._scale.unsafe_get(i))
+        var x = self._ldlt.value().solve(scaled)
+        for i in range(x.size):
+            x.unsafe_set(i, x.unsafe_get(i) * self._scale.unsafe_get(i))
+        return x^
 
     def _smooth(
         self, level: _Level, b: RealArray, mut x: RealArray, pre: Bool

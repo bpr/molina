@@ -381,6 +381,9 @@ signature: an operator that fails for a reason of its own raises
   `minres` (raises if any diagonal entry is zero).
 - `SmoothedAggregation(A)`: algebraic multigrid V-cycle for sparse SPD
   operators.
+- `SubspaceCorrection(A, subspaces)`: smoothing, and multigrid in subspaces
+  that you give, for operators that `SmoothedAggregation` alone fails on (see
+  [Subspace corrections](#subspace-corrections)).
 - `SparseCholesky(A)`: exact sparse SPD inverse (`A^-1`), useful as a
   block inside `BlockDiagonal`.
 - `DenseCholesky(A)`: exact dense SPD inverse for small problems (at
@@ -548,6 +551,32 @@ coarsest factor automatically; pass `nullspace=NullSpace.constants(n)`
 to `cg`.
 
 See [`examples/poisson_amg_cg.mojo`](../examples/poisson_amg_cg.mojo).
+
+### Subspace corrections
+
+Smoothed aggregation is built for matrices like a scalar Laplacian, whose
+smooth errors are locally constant. Where the errors that a smoother leaves
+look different, but you know a sparse matrix `P` whose range contains them,
+correct them there:
+
+```mojo
+var spaces = List[Subspace]()
+spaces.append(Subspace(P, A))                    # by multigrid on P^T A P
+spaces.append(Subspace(Q, A, solver=.smoother))  # by one smoothing step
+var M = SubspaceCorrection(A, spaces^)
+var res = cg(A, b, M=M, rtol=1e-10)
+```
+
+One application smooths, corrects from each subspace in turn, the last one
+once, then from the others in reverse, and smooths again. That order keeps it
+symmetric positive definite. Columns of `P` that `A` maps to nothing but
+rounding errors are dropped.
+
+If part of `A` vanishes on the range of `P`, pass `Subspace` the rest of `A`:
+the product is the same, without the rounding errors of the cancellation.
+
+[MojoDEC](https://github.com/bpr/MojoDEC)'s `auxiliary_space` builds
+preconditioners for edge and face elements (AMS, ADS) this way.
 
 ---
 
