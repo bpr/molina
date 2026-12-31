@@ -274,7 +274,9 @@ change them together (and say so in the commit message).
   rows sorted), equal to amgcl bit for bit (`tests/data/amgcl/`, C++
   driver there; keep it so). `omega = 4/3 / lambda_max(D^-1 A)` from
   `eigenvalue_range` (Gershgorin if CG breaks down); `R = P^T`,
-  `A_c = R @ (A @ P)`; coarsest at `coarse_size` by `SparseCholesky`, or if
+  `A_c = R @ (A @ P)`; the coarsest symmetrized (cancellation can leave
+  rounding errors past the factorization's 1e-12), so `A` itself is checked
+  with `_require_symmetric`; coarsest at `coarse_size` by `SparseCholesky`, or if
   singular (a pivot at most 1e-12 of its row's diagonal entry counts too: a
   zero pivot is often a positive rounding error) by `SparseLDLT` of the
   matrix scaled to a unit diagonal, regularized at 1e-8. V-cycle from zero: Chebyshev on

@@ -171,6 +171,54 @@ def test_small_matrices_are_factored() raises:
     assert_true(res.iterations <= 2)
 
 
+def _stiff_strips(n: Int, m: Int, stiff: Float64) raises -> CSRMatrix:
+    """The identity plus `stiff` times bilinear elements for `(du/dy)^2`, on
+    `n` rows of `m` points along y, a little unevenly spaced."""
+    var rows = List[Int]()
+    var cols = List[Int]()
+    var values = List[Float64]()
+    for i in range(n * m):
+        rows.append(i)
+        cols.append(i)
+        values.append(1.0)
+    for i in range(n - 1):
+        var h = 1 + Float64(i * 7 % 11) / 13
+        for j in range(m - 1):
+            for a in range(4):
+                for b in range(4):
+                    var mass = h / (3.0 if a // 2 == b // 2 else 6.0)
+                    rows.append((i + a // 2) * m + j + a % 2)
+                    cols.append((i + b // 2) * m + j + b % 2)
+                    values.append(
+                        stiff * mass * (1.0 if a % 2 == b % 2 else -1.0)
+                    )
+    return CSRMatrix.from_coo(n * m, n * m, rows, cols, values)
+
+
+def test_coarsest_matrix_with_cancellation() raises:
+    # once the aggregates span the y direction, the large entries cancel in
+    # P^T A P, and what is left is unsymmetric by more than the factorization
+    # allows (its 1e-12 is relative to the largest entry)
+    for stiff in [1.0, 1e6, 1e8]:
+        var A = _stiff_strips(200, 4, stiff)
+        var amg = SmoothedAggregation(A, coarse_size=50)
+        assert_true(amg.num_levels() >= 3)
+        var b = probe_vector(A.nrows, 3)
+        var res = cg(A, b, M=amg, rtol=1e-8)
+        assert_true(res.converged(), String(stiff))
+
+
+def test_unsymmetric_matrices_raise() raises:
+    # whether or not there is a level above the coarsest
+    var A = _dirichlet_laplacian("30x30")
+    A.data[1] *= 1.5
+    for coarse_size in [40, 5000]:
+        with assert_raises(
+            check=lambda (e: LinalgError): e.kind == .not_symmetric
+        ):
+            _ = SmoothedAggregation(A, coarse_size=coarse_size)
+
+
 def test_errors() raises:
     with assert_raises(check=lambda (e: LinalgError): e.kind == .shape):
         _ = SmoothedAggregation(CSRMatrix(2, 3))

@@ -36,7 +36,7 @@ from molina.errors import LinalgError
 from molina.operator import LinearOperator, Preconditioner
 from molina.sparse import CSRMatrix
 from molina.utils import RealArray, real_vector
-from molina.linalg import eigenvalue_range, jacobi
+from molina.linalg import _require_symmetric, eigenvalue_range, jacobi
 from molina.sparse_ldlt import SparseCholesky, SparseLDLT
 
 
@@ -337,9 +337,10 @@ struct SmoothedAggregation(Movable, Preconditioner):
                 correction.
 
         Raises:
-            If `A` is not square, a diagonal entry is not positive, the
-            parameters are out of range, or the coarsest matrix cannot be
-            factored even regularized.
+            If `A` is not square or not symmetric (checked on two probe
+            vectors, or entry by entry if it is factored as it is), a diagonal
+            entry is not positive, the parameters are out of range, or the
+            coarsest matrix cannot be factored even regularized.
         """
         var n = A.nrows
         if A.ncols != n:
@@ -400,7 +401,14 @@ struct SmoothedAggregation(Movable, Preconditioner):
                 dinv.unsafe_set(i, 1 / diag.unsafe_get(i))
             self.levels.append(_Level(current^, P^, R^, dinv^, lam))
             current = next^
-        self.coarse = current^
+        if self.levels:
+            # `P^T A P` is symmetric only up to rounding, which cancellation
+            # can make large beside its entries (a stiff inclusion within a
+            # few aggregates); check the input itself, then drop that part
+            _ = _require_symmetric(A, "SmoothedAggregation")
+            self.coarse = (current + current.transpose()) * 0.5
+        else:
+            self.coarse = current^
         if self.coarse.nrows == 0:
             return
         try:
