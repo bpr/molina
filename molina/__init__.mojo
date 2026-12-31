@@ -44,7 +44,7 @@ Modules
   pool (`MOLINA_NUM_THREADS` caps them).
 """
 
-comptime __version__: String = "0.2.3"
+comptime __version__: String = "0.2.4"
 """The molina version."""
 
 from molina.errors import LinalgError, LinalgErrorKind
